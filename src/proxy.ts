@@ -45,7 +45,10 @@ export function proxy(request: NextRequest) {
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${IS_DEV ? " 'unsafe-eval'" : ''}`,
-    `style-src 'self'${IS_DEV ? " 'unsafe-inline'" : ` 'nonce-${nonce}'`}`,
+    // 液態玻璃元件（src/components/liquid-glass）在執行時注入 <style> 與 inline style；
+    // React 無法替自己搬進 <head> 的 <style> 加上 nonce，所以樣式必須允許 inline。
+    // 只放寬樣式：script-src 仍然只認 nonce + 'strict-dynamic'，XSS 防護不變。
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",

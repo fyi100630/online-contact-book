@@ -6,7 +6,7 @@ import { CATEGORY_META, ROLE_LABEL, type AuditRow, type Category, type ManagedEn
 import { formatShort } from '@/lib/shared/dates';
 import { IconCheck, IconCopy, IconEdit, IconKey, IconPlus, IconRestore, IconTrash, IconUser } from '../icons';
 import { Linkify } from '../Linkify';
-import { copyText, Dialog, Empty, Field, formatDateTime, Spinner, timeAgo, useToast } from '../ui';
+import { Button, copyText, Dialog, Empty, Field, formatDateTime, Spinner, TextInput, timeAgo, useConfirm, useToast } from '../ui';
 
 // =====================================================================
 // 公告
@@ -45,7 +45,7 @@ export function AnnouncementPage({ initial }: { initial: { classTitle: string; a
       </div>
       <form className="card section-card stack-lg" onSubmit={save}>
         <Field label="班級名稱">
-          <input className="input" maxLength={40} value={classTitle} onChange={(e) => setClassTitle(e.target.value)} />
+          <TextInput maxLength={40} value={classTitle} onValueChange={setClassTitle} />
         </Field>
         <Field label="公告內容" hint={`${announcement.length} / 2000 字。網址會自動變成連結。留空就不顯示公告。`}>
           <textarea className="textarea" rows={6} maxLength={2000} value={announcement} onChange={(e) => setAnnouncement(e.target.value)} />
@@ -59,7 +59,7 @@ export function AnnouncementPage({ initial }: { initial: { classTitle: string; a
         <div className="form-actions">
           {saved.updatedAt && <span className="field-hint">上次更新：{formatDateTime(saved.updatedAt)}</span>}
           <span className="spacer" />
-          <button className="btn btn-primary" disabled={busy || !dirty}>{busy ? '發布中…' : '發布'}</button>
+          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? '發布中…' : '發布'}</Button>
         </div>
       </form>
     </>
@@ -71,6 +71,7 @@ export function AnnouncementPage({ initial }: { initial: { classTitle: string; a
 // =====================================================================
 export function UsersPage({ meId }: { meId: string }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<{ username: string; password: string; title: string } | null>(null);
@@ -88,7 +89,15 @@ export function UsersPage({ meId }: { meId: string }) {
   }, [load]);
 
   const patch = async (u: UserRow, body: Partial<Pick<UserRow, 'role' | 'isActive' | 'displayName'>>, msg: string) => {
-    if (body.isActive === false && !confirm(`確定要停用「${u.displayName}」嗎？\n停用後會立刻登出，而且無法再登入。`)) return;
+    if (body.isActive === false) {
+      const yes = await confirm({
+        title: `停用「${u.displayName}」？`,
+        description: '停用後會立刻登出，而且無法再登入。',
+        confirm: '停用',
+        destructive: true,
+      });
+      if (!yes) return;
+    }
     try {
       await api(`/api/users/${u.id}`, { method: 'PATCH', body });
       toast(msg);
@@ -99,7 +108,12 @@ export function UsersPage({ meId }: { meId: string }) {
   };
 
   const reset = async (u: UserRow) => {
-    if (!confirm(`要重設「${u.displayName}」的密碼嗎？\n對方目前的登入會被登出，並需要用新的臨時密碼登入。`)) return;
+    const yes = await confirm({
+      title: `重設「${u.displayName}」的密碼？`,
+      description: '對方目前的登入會被登出，並需要用新的臨時密碼登入。',
+      confirm: '重設密碼',
+    });
+    if (!yes) return;
     try {
       const { tempPassword } = await api<{ tempPassword: string }>(`/api/users/${u.id}/reset-password`, { method: 'POST' });
       setSecret({ username: u.username, password: tempPassword, title: '密碼已重設' });
@@ -116,7 +130,7 @@ export function UsersPage({ meId }: { meId: string }) {
           <h1 className="page-title">帳號管理</h1>
           <p className="page-sub">只有這裡建立的帳號可以登入編輯</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus /> 新增帳號</button>
+        <Button variant="primary" icon={<IconPlus />} onClick={() => setCreating(true)}>新增帳號</Button>
       </div>
 
       <div className="card table-wrap">
@@ -125,7 +139,7 @@ export function UsersPage({ meId }: { meId: string }) {
         ) : (
           <table className="table">
             <thead>
-              <tr><th>名稱</th><th>帳號</th><th>角色</th><th>狀態</th><th>最後登入</th><th /></tr>
+              <tr><th>名稱</th><th>帳號</th><th>角色</th><th>狀態</th><th>最後登入</th><th><span className="sr-only">操作</span></th></tr>
             </thead>
             <tbody>
               {users.map((u) => (
@@ -153,12 +167,12 @@ export function UsersPage({ meId }: { meId: string }) {
                   <td className="muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : '從未'}</td>
                   <td>
                     <div className="list-side">
-                      <button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)} aria-label={`修改 ${u.displayName} 的名稱`}><IconEdit size="sm" /></button>
-                      {u.id !== meId && u.isActive && <button className="btn btn-ghost btn-sm" onClick={() => reset(u)}><IconKey size="sm" /> 重設密碼</button>}
+                      <Button flat variant="ghost" size="sm" iconOnly onClick={() => setEditing(u)} aria-label={`修改 ${u.displayName} 的名稱`}><IconEdit /></Button>
+                      {u.id !== meId && u.isActive && <Button flat variant="ghost" size="sm" icon={<IconKey />} onClick={() => reset(u)}>重設密碼</Button>}
                       {u.id !== meId && (u.isActive ? (
-                        <button className="btn btn-danger-ghost btn-sm" onClick={() => patch(u, { isActive: false }, '已停用')}>停用</button>
+                        <Button flat variant="danger-ghost" size="sm" onClick={() => patch(u, { isActive: false }, '已停用')}>停用</Button>
                       ) : (
-                        <button className="btn btn-secondary btn-sm" onClick={() => patch(u, { isActive: true }, '已重新啟用')}>啟用</button>
+                        <Button flat size="sm" onClick={() => patch(u, { isActive: true }, '已重新啟用')}>啟用</Button>
                       ))}
                     </div>
                   </td>
@@ -224,10 +238,10 @@ function CreateUserForm({ onCreated }: { onCreated: (username: string, password:
     <form className="form-stack" onSubmit={submit} noValidate>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <Field label="顯示名稱" hint="例如：學藝股長 王小美">
-        <input className="input" maxLength={30} value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoFocus />
+        <TextInput maxLength={30} value={displayName} onValueChange={setDisplayName} autoFocus />
       </Field>
       <Field label="登入帳號" hint="小寫英文、數字、. _ -，3～32 字，建立後不能修改">
-        <input className="input" autoCapitalize="none" spellCheck={false} maxLength={32} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+        <TextInput autoCapitalize="none" spellCheck={false} maxLength={32} value={username} onValueChange={(v) => setUsername(v.toLowerCase())} />
       </Field>
       <Field label="角色">
         <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -237,7 +251,7 @@ function CreateUserForm({ onCreated }: { onCreated: (username: string, password:
       </Field>
       <div className="alert alert-info">密碼會由系統隨機產生，對方第一次登入後必須改成自己的密碼。</div>
       <div className="form-actions">
-        <button className="btn btn-primary" disabled={busy}>{busy ? '建立中…' : '建立帳號'}</button>
+        <Button variant="primary" type="submit" disabled={busy}>{busy ? '建立中…' : '建立帳號'}</Button>
       </div>
     </form>
   );
@@ -254,10 +268,10 @@ function RenameForm({ user, onSave }: { user: UserRow; onSave: (name: string) =>
       }}
     >
       <Field label="顯示名稱">
-        <input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <TextInput maxLength={30} value={name} onValueChange={setName} autoFocus />
       </Field>
       <div className="form-actions">
-        <button className="btn btn-primary" disabled={!name.trim()}>儲存</button>
+        <Button variant="primary" type="submit" disabled={!name.trim()}>儲存</Button>
       </div>
     </form>
   );
@@ -277,10 +291,10 @@ function SecretView({ username, password, onClose }: { username: string; passwor
       </dl>
       <div className="secret">
         <code>{password}</code>
-        <button className="btn btn-secondary btn-sm" onClick={copy}><IconCopy size="sm" /> 複製</button>
+        <Button size="sm" icon={<IconCopy />} onClick={copy}>複製</Button>
       </div>
       <div className="form-actions">
-        <button className="btn btn-primary" onClick={onClose}><IconCheck size="sm" /> 我已經記下來了</button>
+        <Button variant="primary" icon={<IconCheck />} onClick={onClose}>我已經記下來了</Button>
       </div>
     </div>
   );
@@ -326,6 +340,7 @@ function show(v: unknown): string {
 
 export function ActivityPage() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [logs, setLogs] = useState<AuditRow[] | null>(null);
   const [more, setMore] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -354,7 +369,12 @@ export function ActivityPage() {
   }, [load]);
 
   const revert = async (log: AuditRow) => {
-    if (!confirm(`把這個事項還原成 ${formatDateTime(log.at)} 修改前的樣子？`)) return;
+    const yes = await confirm({
+      title: '把這個事項還原成修改前的樣子？',
+      description: `${formatDateTime(log.at)} 的這次修改會被復原。`,
+      confirm: '還原',
+    });
+    if (!yes) return;
     try {
       await api(`/api/audit/${log.id}/revert`, { method: 'POST' });
       toast('已還原');
@@ -395,7 +415,7 @@ export function ActivityPage() {
                     <p className="feed-meta">
                       <span title={formatDateTime(log.at)}>{formatDateTime(log.at)}（{timeAgo(log.at)}）</span>
                       {log.entity === 'entry' && (log.action === 'update' || log.action === 'trash') && (
-                        <button className="btn btn-ghost btn-sm" onClick={() => revert(log)}><IconRestore size="sm" /> 還原成修改前</button>
+                        <Button flat variant="ghost" size="sm" icon={<IconRestore />} onClick={() => revert(log)}>還原成修改前</Button>
                       )}
                     </p>
                     {changes.length > 0 && (
@@ -417,7 +437,7 @@ export function ActivityPage() {
       </div>
       {logs && logs.length > 0 && more && (
         <div className="form-actions">
-          <button className="btn btn-secondary" disabled={busy} onClick={() => load(logs[logs.length - 1]!.id)}>載入更早的紀錄</button>
+          <Button disabled={busy} onClick={() => load(logs[logs.length - 1]!.id)}>載入更早的紀錄</Button>
         </div>
       )}
     </>
@@ -478,7 +498,7 @@ export function TrashPage() {
                   </span>
                 </span>
                 <span className="list-side">
-                  <button className="btn btn-secondary btn-sm" onClick={() => restore(e)}><IconRestore size="sm" /> 還原</button>
+                  <Button flat size="sm" icon={<IconRestore />} onClick={() => restore(e)}>還原</Button>
                 </span>
               </div>
             ))}
@@ -500,6 +520,7 @@ export function DataPage() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [applySettings, setApplySettings] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const download = async () => {
     try {
@@ -568,12 +589,16 @@ export function DataPage() {
       <section className="card section-card">
         <h2 className="section-title">下載備份</h2>
         <p className="muted">下載目前所有事項與公告（JSON 格式）。建議每個月備份一次。</p>
-        <div><button className="btn btn-secondary" onClick={download}>下載 JSON 備份</button></div>
+        <div><Button onClick={download}>下載 JSON 備份</Button></div>
       </section>
       <section className="card section-card">
         <h2 className="section-title">匯入資料</h2>
         <p className="muted">支援舊版網頁的備份檔、舊資料庫匯出的 JSON，以及這裡下載的備份。重複匯入同一份檔案不會產生重複的事項。</p>
-        <div><input type="file" accept="application/json,.json" onChange={pick} disabled={busy} aria-label="選擇 JSON 檔案" /></div>
+        <div>
+          {/* 原生的檔案欄位很醜而且每個瀏覽器長得不一樣：藏起來，由玻璃按鈕代按 */}
+          <input ref={fileInput} className="sr-only" type="file" accept="application/json,.json" onChange={pick} disabled={busy} aria-label="選擇 JSON 檔案" tabIndex={-1} />
+          <Button disabled={busy} onClick={() => fileInput.current?.click()}>選擇 JSON 檔案…</Button>
+        </div>
         {preview && file && (
           <div className="form-stack">
             <div className="alert alert-info">
@@ -585,7 +610,7 @@ export function DataPage() {
                 同時套用檔案裡的班級名稱「{preview.classTitle}」和公告
               </label>
             )}
-            <div><button className="btn btn-primary" onClick={run} disabled={busy || preview.valid === 0}>開始匯入</button></div>
+            <div><Button variant="primary" onClick={run} disabled={busy || preview.valid === 0}>開始匯入</Button></div>
           </div>
         )}
       </section>

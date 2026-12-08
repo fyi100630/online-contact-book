@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { api, errorText } from '@/lib/client/api';
-import { Field } from '../ui';
+import { Button, Field, TextInput } from '../ui';
 import { IconAlert } from '../icons';
 
 function safeNext(next: string | null): string {
@@ -36,14 +36,14 @@ export function LoginForm({ next }: { next: string | null }) {
     <form className="form-stack" onSubmit={submit} noValidate>
       {error && <div className="alert alert-danger" role="alert"><IconAlert /> {error}</div>}
       <Field label="帳號">
-        <input className="input" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-          value={username} onChange={(e) => setUsername(e.target.value)} autoFocus maxLength={64} />
+        <TextInput name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+          value={username} onValueChange={setUsername} autoFocus maxLength={64} />
       </Field>
       <Field label="密碼">
-        <input className="input" name="password" type="password" autoComplete="current-password"
-          value={password} onChange={(e) => setPassword(e.target.value)} maxLength={256} />
+        <TextInput name="password" type="password" autoComplete="current-password"
+          value={password} onValueChange={setPassword} maxLength={256} />
       </Field>
-      <button className="btn btn-primary btn-block" disabled={busy}>{busy ? '登入中…' : '登入'}</button>
+      <Button variant="primary" block type="submit" disabled={busy}>{busy ? '登入中…' : '登入'}</Button>
     </form>
   );
 }

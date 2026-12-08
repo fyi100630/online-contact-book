@@ -5,7 +5,7 @@ import { api, ApiError, errorText } from '@/lib/client/api';
 import { addDays, deadline, formatShort, WEEKDAYS, weekday, type DateStr } from '@/lib/shared/dates';
 import { CATEGORIES, CATEGORY_META, type Category, type ManagedEntry } from '@/lib/shared/types';
 import { IconPlus, IconSearch, IconTrash } from '../icons';
-import { Dialog, Empty, Field, Spinner, timeAgo, useToast } from '../ui';
+import { Button, Dialog, Empty, Field, Spinner, Tabs, TextInput, timeAgo, useConfirm, useToast } from '../ui';
 
 type Range = 'recent' | 'past' | 'all';
 const RANGE_LABEL: Record<Range, string> = { recent: '近期（前後一個月）', past: '過去三個月', all: '全部' };
@@ -65,15 +65,13 @@ export function EntriesPage({ today }: { today: DateStr }) {
           <h1 className="page-title">事項</h1>
           <p className="page-sub">新增、修改聯絡簿上的作業、考試、繳交與提醒</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus /> 新增事項</button>
+        <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing('new')}>新增事項</Button>
       </div>
 
       <div className="toolbar">
-        <label className="search">
-          <IconSearch />
-          <span className="sr-only">搜尋</span>
-          <input className="input" placeholder="搜尋內容、科目…" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
+        <div className="search">
+          <TextInput aria-label="搜尋" placeholder="搜尋內容、科目…" start={<IconSearch />} value={q} onValueChange={setQ} />
+        </div>
         <select className="select" value={category} onChange={(e) => setCategory(e.target.value as Category | '')} aria-label="類別">
           <option value="">所有類別</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_META[c].label}</option>)}
@@ -88,7 +86,7 @@ export function EntriesPage({ today }: { today: DateStr }) {
           <div className="empty"><Spinner /></div>
         ) : entries.length === 0 ? (
           <Empty title="沒有符合的事項">
-            <button className="btn btn-secondary btn-sm" onClick={() => setEditing('new')}><IconPlus size="sm" /> 新增第一筆</button>
+            <Button size="sm" icon={<IconPlus />} onClick={() => setEditing('new')}>新增第一筆</Button>
           </Empty>
         ) : (
           <div className="list">
@@ -155,6 +153,7 @@ function EntryForm({
   onConflict: (msg: string) => void;
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [f, setF] = useState<FormState>(() =>
     entry
       ? {
@@ -195,7 +194,14 @@ function EntryForm({
   };
 
   const remove = async () => {
-    if (!entry || !confirm(`確定要刪除「${entry.title}」嗎？\n刪除後會移到垃圾桶，管理員可以還原。`)) return;
+    if (!entry) return;
+    const yes = await confirm({
+      title: `把「${entry.title}」移到垃圾桶？`,
+      description: '刪除後會移到垃圾桶，管理員可以還原。',
+      confirm: '移到垃圾桶',
+      destructive: true,
+    });
+    if (!yes) return;
     setBusy(true);
     try {
       await api(`/api/entries/${entry.id}`, { method: 'DELETE' });
@@ -206,65 +212,71 @@ function EntryForm({
     }
   };
 
-  const presets: [string, DateStr | ''][] = [
-    ['明天', addDays(f.entryDate, 1)],
-    ['後天', addDays(f.entryDate, 2)],
-    ['一週後', addDays(f.entryDate, 7)],
-    ['不設定', ''],
-  ];
+  // 截止日的快速選項：目前的截止日剛好等於哪一個，哪一個就亮起來
+  const presets = [
+    { value: 'd1', label: '明天', date: addDays(f.entryDate, 1) },
+    { value: 'd2', label: '後天', date: addDays(f.entryDate, 2) },
+    { value: 'd7', label: '一週後', date: addDays(f.entryDate, 7) },
+    { value: 'none', label: '不設定', date: '' },
+  ] as const;
+  const activePreset = presets.find((p) => p.date === f.dueDate)?.value ?? null;
 
   return (
-    <form className="form-stack" onSubmit={submit} noValidate>
-      {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <div className="field">
-        <span className="field-label">類別</span>
-        <div className="segmented" role="group" aria-label="類別">
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" className={`cat-${c}`} aria-pressed={f.category === c} onClick={() => set('category', c)}>
-              <span className="dot" /> {CATEGORY_META[c].short}
-            </button>
-          ))}
+    <form className="dialog-form" onSubmit={submit} noValidate>
+      <div className="dialog-fields form-stack">
+        {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        <div className="field">
+          <span className="field-label">類別</span>
+          <div>
+            <Tabs
+              aria-label="類別"
+              value={f.category}
+              onValueChange={(c) => set('category', c)}
+              options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_META[c].short }))}
+            />
+          </div>
         </div>
-      </div>
-      <div className="form-grid">
-        <Field label="登記日期">
-          <input className="input" type="date" required value={f.entryDate} onChange={(e) => set('entryDate', e.target.value)} />
+        <div className="form-grid">
+          <Field label="登記日期">
+            <TextInput type="date" required value={f.entryDate} onValueChange={(v) => set('entryDate', v)} />
+          </Field>
+          <Field label="科目／單位">
+            <TextInput maxLength={30} placeholder="例如：數學" value={f.subject} onValueChange={(v) => set('subject', v)} />
+          </Field>
+        </div>
+        <Field label="內容">
+          <TextInput maxLength={200} required placeholder="例如：習作 p.12～15" value={f.title} onValueChange={(v) => set('title', v)} autoFocus={!entry} />
         </Field>
-        <Field label="科目／單位">
-          <input className="input" maxLength={30} placeholder="例如：數學" value={f.subject} onChange={(e) => set('subject', e.target.value)} />
+        <Field label="補充說明" hint="範圍、注意事項等（選填）">
+          <textarea className="textarea" maxLength={2000} rows={3} value={f.details} onChange={(e) => set('details', e.target.value)} />
         </Field>
-      </div>
-      <Field label="內容">
-        <input className="input" maxLength={200} required placeholder="例如：習作 p.12～15" value={f.title} onChange={(e) => set('title', e.target.value)} autoFocus={!entry} />
-      </Field>
-      <Field label="補充說明" hint="範圍、注意事項等（選填）">
-        <textarea className="textarea" maxLength={2000} rows={3} value={f.details} onChange={(e) => set('details', e.target.value)} />
-      </Field>
-      <Field label="截止日" hint="有截止日：每天都會顯示，直到截止日前一天。沒有：只在登記日當天顯示。">
-        <input className="input" type="date" min={f.entryDate} value={f.dueDate} onChange={(e) => set('dueDate', e.target.value)} />
-      </Field>
-      <div className="toolbar">
-        {presets.map(([label, value]) => (
-          <button key={label} type="button" className="chip" aria-pressed={f.dueDate === value} onClick={() => set('dueDate', value)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <label className="checkbox">
-        <input type="checkbox" checked={f.priority === 'high'} onChange={(e) => set('priority', e.target.checked ? 'high' : 'normal')} />
-        標為重要（排在最前面）
-      </label>
-      {entry && (
-        <p className="field-hint">
-          由 {entry.createdByName ?? '—'} 建立；最後由 {entry.updatedByName ?? '—'} 在 {timeAgo(entry.updatedAt)} 修改
-        </p>
-      )}
-      <div className="form-actions">
+        <Field label="截止日" hint="有截止日：每天都會顯示，直到截止日前一天。沒有：只在登記日當天顯示。">
+          <TextInput type="date" min={f.entryDate} value={f.dueDate} onValueChange={(v) => set('dueDate', v)} />
+        </Field>
+        <div>
+          <Tabs
+            aria-label="快速設定截止日"
+            value={activePreset}
+            onValueChange={(v) => set('dueDate', presets.find((p) => p.value === v)?.date ?? '')}
+            options={presets.map(({ value, label }) => ({ value, label }))}
+          />
+        </div>
+        <label className="checkbox">
+          <input type="checkbox" checked={f.priority === 'high'} onChange={(e) => set('priority', e.target.checked ? 'high' : 'normal')} />
+          標為重要（排在最前面）
+        </label>
         {entry && (
-          <button type="button" className="btn btn-danger-ghost" onClick={remove} disabled={busy}><IconTrash size="sm" /> 刪除</button>
+          <p className="field-hint">
+            由 {entry.createdByName ?? '—'} 建立；最後由 {entry.updatedByName ?? '—'} 在 {timeAgo(entry.updatedAt)} 修改
+          </p>
+        )}
+      </div>
+      <div className="form-actions dialog-actions">
+        {entry && (
+          <Button variant="danger-ghost" icon={<IconTrash />} onClick={remove} disabled={busy}>刪除</Button>
         )}
         <span className="spacer" />
-        <button className="btn btn-primary" disabled={busy}>{busy ? '儲存中…' : entry ? '儲存' : '新增'}</button>
+        <Button variant="primary" type="submit" disabled={busy}>{busy ? '儲存中…' : entry ? '儲存' : '新增'}</Button>
       </div>
     </form>
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errorText } from '@/lib/client/api';
 import { deviceLabel } from '@/lib/shared/device';
 import { LOGIN_LIMITS, type LockState, type LoginActivity } from '@/lib/shared/types';
-import { Empty, Spinner, formatDateTime, timeAgo, useToast } from '../ui';
+import { Button, Empty, Spinner, formatDateTime, timeAgo, useToast } from '../ui';
 
 const L = LOGIN_LIMITS;
 
@@ -67,7 +67,7 @@ export function LoginActivityPage() {
           <h1 className="page-title">登入紀錄</h1>
           <p className="page-sub">最近 7 天誰成功登入、從哪裡登入，以及登入失敗的帳號與來源。登入成功只會清掉「本人從同一個網路」打錯的紀錄。</p>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={load}>重新整理</button>
+        <Button size="sm" onClick={load}>重新整理</Button>
       </div>
 
       {!data ? (
@@ -100,9 +100,9 @@ export function LoginActivityPage() {
                 {data.notifyConfigured ? <span className="badge badge-primary">已設定</span> : <span className="badge">還沒設定</span>}
               </p>
               {data.notifyConfigured && (
-                <button className="btn btn-secondary btn-sm" disabled={testing} onClick={sendTest}>
+                <Button size="sm" disabled={testing} onClick={sendTest}>
                   {testing ? '傳送中…' : '傳送測試通知'}
-                </button>
+                </Button>
               )}
             </div>
             <p className="notice-text">
@@ -121,7 +121,7 @@ export function LoginActivityPage() {
             ) : (
               <table className="table table-labeled">
                 <thead>
-                  <tr><th>帳號</th><th>時間</th><th>IP</th><th>裝置</th><th /></tr>
+                  <tr><th>帳號</th><th>時間</th><th>IP</th><th>裝置</th><th><span className="sr-only">提醒</span></th></tr>
                 </thead>
                 <tbody>
                   {data.logins.map((g, i) => (
@@ -153,7 +153,7 @@ export function LoginActivityPage() {
             ) : (
               <table className="table table-labeled">
                 <thead>
-                  <tr><th>帳號</th><th>24 小時</th><th>7 天</th><th>來源 IP 數</th><th>最近一次</th><th>狀態</th><th /></tr>
+                  <tr><th>帳號</th><th>24 小時</th><th>7 天</th><th>來源 IP 數</th><th>最近一次</th><th>狀態</th><th><span className="sr-only">操作</span></th></tr>
                 </thead>
                 <tbody>
                   {data.accounts.map((a) => (
@@ -169,9 +169,9 @@ export function LoginActivityPage() {
                       <td><LockBadge lock={a.lock} /></td>
                       <td>
                         {a.lock && (
-                          <button className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => unlock({ username: a.username }, a.username)}>
+                          <Button flat size="sm" disabled={busy !== null} onClick={() => unlock({ username: a.username }, a.username)}>
                             解鎖
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -188,7 +188,7 @@ export function LoginActivityPage() {
             ) : (
               <table className="table table-labeled">
                 <thead>
-                  <tr><th>IP</th><th>24 小時</th><th>7 天</th><th>試過的帳號數</th><th>最近一次</th><th>狀態</th><th /></tr>
+                  <tr><th>IP</th><th>24 小時</th><th>7 天</th><th>試過的帳號數</th><th>最近一次</th><th>狀態</th><th><span className="sr-only">操作</span></th></tr>
                 </thead>
                 <tbody>
                   {data.ips.map((r) => (
@@ -203,9 +203,9 @@ export function LoginActivityPage() {
                       <td><LockBadge lock={r.lock} /></td>
                       <td>
                         {r.lock && (
-                          <button className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => unlock({ ip: r.ip }, r.ip)}>
+                          <Button flat size="sm" disabled={busy !== null} onClick={() => unlock({ ip: r.ip }, r.ip)}>
                             解鎖
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>

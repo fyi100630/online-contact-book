@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, errorText } from '@/lib/client/api';
 import { ROLE_LABEL, type SessionUser } from '@/lib/shared/types';
 import { IconAlert, IconShield } from '../icons';
-import { Field, useToast } from '../ui';
+import { Button, Field, TextInput, useToast } from '../ui';
 
 export function AccountPage({ user }: { user: SessionUser }) {
   const toast = useToast();
@@ -63,16 +63,16 @@ export function AccountPage({ user }: { user: SessionUser }) {
           <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />
           {pwError && <div className="alert alert-danger" role="alert">{pwError}</div>}
           <Field label={forced ? '臨時密碼' : '目前的密碼'}>
-            <input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+            <TextInput type="password" autoComplete="current-password" value={pw.current} onValueChange={(v) => setPw((cur) => ({ ...cur, current: v }))} />
           </Field>
           <Field label="新密碼" hint="最多 128 個字元，數字、英文或符號都可以">
-            <input className="input" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+            <TextInput type="password" autoComplete="new-password" value={pw.next} onValueChange={(v) => setPw((cur) => ({ ...cur, next: v }))} />
           </Field>
           <Field label="再輸入一次新密碼">
-            <input className="input" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
+            <TextInput type="password" autoComplete="new-password" value={pw.confirm} onValueChange={(v) => setPw((cur) => ({ ...cur, confirm: v }))} />
           </Field>
           <div className="form-actions">
-            <button className="btn btn-primary" disabled={busy}>{busy ? '更新中…' : '更新密碼'}</button>
+            <Button variant="primary" type="submit" disabled={busy}>{busy ? '更新中…' : '更新密碼'}</Button>
           </div>
         </form>
 
@@ -81,7 +81,7 @@ export function AccountPage({ user }: { user: SessionUser }) {
             <section className="card section-card">
               <h2 className="section-title">登入中的裝置</h2>
               <p className="muted">如果曾經在別人的手機或公用電腦登入，可以把其他裝置全部登出。</p>
-              <div><button className="btn btn-secondary" onClick={signOutOthers}><IconShield size="sm" /> 登出其他所有裝置</button></div>
+              <div><Button icon={<IconShield />} onClick={signOutOthers}>登出其他所有裝置</Button></div>
             </section>
           </>
         )}

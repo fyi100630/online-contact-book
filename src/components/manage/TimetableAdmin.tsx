@@ -5,7 +5,7 @@ import { api, errorText } from '@/lib/client/api';
 import { WEEKDAYS } from '@/lib/shared/dates';
 import { TIMETABLE_CELL_MAX, type InstallStats, type Timetable, type TimetableData } from '@/lib/shared/types';
 import { WeekTable } from '../board/Timetable';
-import { Empty, formatDateTime, Spinner, useToast } from '../ui';
+import { Button, Empty, formatDateTime, PlainInput, Spinner, Tabs, useToast } from '../ui';
 
 const COMMON_SUBJECTS = [
   '國語文', '英語文', '數學', '物理', '化學', '生物', '地科', '歷史', '地理', '公民',
@@ -62,16 +62,19 @@ export function TimetablePage({ initial }: { initial: TimetableData | null }) {
         </div>
       </div>
       <form className="card section-card stack-lg" onSubmit={save}>
-        <div className="segmented tt-days" role="group" aria-label="選擇星期">
-          {[0, 1, 2, 3, 4].map((d) => (
-            <button key={d} type="button" aria-pressed={d === day} onClick={() => setDay(d)}>週{WEEKDAYS[d + 1]}</button>
-          ))}
+        <div>
+          <Tabs
+            aria-label="選擇星期"
+            value={String(day)}
+            onValueChange={(v) => setDay(Number(v))}
+            options={[0, 1, 2, 3, 4].map((d) => ({ value: String(d), label: `週${WEEKDAYS[d + 1]}` }))}
+          />
         </div>
         <div className="tt-edit">
           {draft[day]!.map((c, p) => (
             <label key={p} className="tt-row">
               <span className="field-label">第 {p + 1} 節</span>
-              <input className="input" list="tt-subjects" maxLength={TIMETABLE_CELL_MAX} value={c} onChange={(e) => setCell(p, e.target.value)} />
+              <PlainInput list="tt-subjects" maxLength={TIMETABLE_CELL_MAX} value={c} onValueChange={(v) => setCell(p, v)} />
             </label>
           ))}
         </div>
@@ -83,8 +86,8 @@ export function TimetablePage({ initial }: { initial: TimetableData | null }) {
             <span className="field-hint">上次更新：{formatDateTime(saved.updatedAt)}{saved.updatedByName ? `，${saved.updatedByName}` : ''}</span>
           )}
           <span className="spacer" />
-          {dirty && <button type="button" className="btn btn-ghost" onClick={() => setDraft(saved.schedule)}>復原</button>}
-          <button className="btn btn-primary" disabled={busy || !dirty}>{busy ? '儲存中…' : '儲存'}</button>
+          {dirty && <Button variant="ghost" onClick={() => setDraft(saved.schedule)}>復原</Button>}
+          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? '儲存中…' : '儲存'}</Button>
         </div>
       </form>
       <div className="card section-card stack-lg gap-top">

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { WEEKDAYS } from '@/lib/shared/dates';
 import { classesOn, TIMETABLE_PERIODS, type Timetable } from '@/lib/shared/types';
-import { Dialog } from '../ui';
+import { Button, Dialog } from '../ui';
 
 /** 聯絡簿首頁：選中那天的課（低調的一行一行），旁邊可以打開整週課表 */
 export function DayClasses({ timetable, wd }: { timetable: Timetable; wd: number }) {
@@ -17,7 +17,7 @@ export function DayClasses({ timetable, wd }: { timetable: Timetable; wd: number
     <section className="classes" aria-labelledby="classes-title">
       <div className="classes-head">
         <h2 id="classes-title" className="classes-title">課表</h2>
-        <button className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>整週</button>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>整週</Button>
       </div>
       {!classes || last === 0 ? (
         <p className="classes-none">{classes ? '這天沒有排課' : '週末沒有課'}</p>

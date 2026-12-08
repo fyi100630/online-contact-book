@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { api, errorText } from '@/lib/client/api';
 import { addDays, daysBetween, deadline, formatLong, formatShort, WEEKDAYS, weekday, type DateStr } from '@/lib/shared/dates';
 import { CATEGORIES, CATEGORY_META, type BoardData, type Category, type PublicEntry } from '@/lib/shared/types';
 import { IconBook, IconCalendar, IconChevronLeft, IconChevronRight } from '../icons';
 import { Linkify } from '../Linkify';
-import { timeAgo, useToast } from '../ui';
+import { GlassLens } from '../liquid-glass/glass-lens';
+import { Button, Tabs, timeAgo, useToast } from '../ui';
 import { DayClasses } from './Timetable';
 
 const POLL_MS = 60_000;
@@ -91,9 +93,9 @@ export function Board({ initial, signedIn }: { initial: BoardData; signedIn: boo
             <span className="brand-name">{board.classTitle}</span>
           </Link>
           {signedIn ? (
-            <Link href="/manage" className="btn btn-primary btn-sm">管理後台</Link>
+            <Button href="/manage" variant="primary" size="sm">管理後台</Button>
           ) : (
-            <Link href="/login" className="btn btn-secondary btn-sm">登入</Link>
+            <Button href="/login" variant="secondary" size="sm">登入</Button>
           )}
         </div>
       </header>
@@ -111,11 +113,8 @@ export function Board({ initial, signedIn }: { initial: BoardData; signedIn: boo
           <span className="hero-rel">{isToday ? '今天' : relative}</span>
           <span className="spinner-slot">{loading && <span className="spinner" role="status" aria-label="載入中" />}</span>
           <div className="hero-actions">
-            {!isToday && <button className="btn btn-secondary btn-sm" onClick={() => goTo(board.today)}>回到今天</button>}
-            <span className="date-picker btn btn-secondary btn-sm">
-              <IconCalendar size="sm" /> 選日期
-              <input type="date" aria-label="選擇日期" value={board.date} onChange={(e) => e.target.value && goTo(e.target.value)} />
-            </span>
+            {!isToday && <Button size="sm" onClick={() => goTo(board.today)}>回到今天</Button>}
+            <DatePickButton value={board.date} onPick={goTo} />
           </div>
         </section>
 
@@ -133,15 +132,16 @@ export function Board({ initial, signedIn }: { initial: BoardData; signedIn: boo
         </div>
 
         <section className="board-main" aria-label="當天事項">
-            <div className="filters" role="toolbar" aria-label="篩選類別">
-              <button className="chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-                全部 <span className="chip-count">{board.entries.length}</span>
-              </button>
-              {CATEGORIES.map((c) => (
-                <button key={c} className="chip" aria-pressed={filter === c} onClick={() => setFilter(c)}>
-                  {CATEGORY_META[c].short} <span className="chip-count">{counts[c]}</span>
-                </button>
-              ))}
+            <div className="filters">
+              <Tabs
+                aria-label="篩選類別"
+                value={filter}
+                onValueChange={setFilter}
+                options={[
+                  { value: 'all' as const, label: <>全部<span className="chip-count">{board.entries.length}</span></> },
+                  ...CATEGORIES.map((c) => ({ value: c, label: <>{CATEGORY_META[c].short}<span className="chip-count">{counts[c]}</span></> })),
+                ]}
+              />
             </div>
 
             {shown.length === 0 ? (
@@ -170,33 +170,57 @@ export function Board({ initial, signedIn }: { initial: BoardData; signedIn: boo
   );
 }
 
+/** 週曆：七天一條，選到的那天由一塊玻璃鏡片滑過去（元件庫的 GlassLens，選項是自己排的兩行小格子） */
 function WeekStrip({ board, onPick }: { board: BoardData; onPick: (d: DateStr) => void }) {
   const first = board.week[0]?.date ?? board.date;
   return (
     <nav className="week" aria-label="選擇日期">
-      <button className="week-nav" onClick={() => onPick(addDays(first, -7))} aria-label="上一週"><IconChevronLeft /></button>
-      <ol className="week-days">
+      <Button variant="ghost" size="sm" iconOnly icon={<IconChevronLeft />} aria-label="上一週" onClick={() => onPick(addDays(first, -7))} />
+      <SegmentedControl<string>
+        aria-label="這一週的日期"
+        value={board.date}
+        onValueChange={(next) => next && onPick(next)}
+        data-glass-host=""
+        className="week-days"
+      >
+        <GlassLens value={board.date} />
         {board.week.map(({ date, count }) => {
           const wd = weekday(date);
-          const cls = ['day', wd === 0 || wd === 6 ? 'is-weekend' : '', date === board.today ? 'is-today' : ''].join(' ');
+          const selected = date === board.date;
+          const cls = ['day', wd === 0 || wd === 6 ? 'is-weekend' : '', date === board.today ? 'is-today' : ''].filter(Boolean).join(' ');
           return (
-            <li key={date}>
-              <button
-                className={cls}
-                aria-current={date === board.date ? 'date' : undefined}
-                onClick={() => onPick(date)}
-                aria-label={`${formatLong(date)}，${count} 項`}
-              >
-                <span className="day-wd">週{WEEKDAYS[wd]}</span>
-                <span className="day-num">{Number(date.slice(8))}</span>
-                <span className="day-has" aria-hidden="true">{count > 0 ? count : ''}</span>
-              </button>
-            </li>
+            <SegmentedControlItem key={date} value={date} className={cls} aria-label={`${formatLong(date)}，${count} 項`}>
+              {selected && <span aria-hidden data-glass-highlight="" className="day-hl" />}
+              <span className="day-wd">週{WEEKDAYS[wd]}</span>
+              <span className="day-num">{Number(date.slice(8))}</span>
+              <span className="day-has" aria-hidden="true">{count > 0 ? count : ''}</span>
+            </SegmentedControlItem>
           );
         })}
-      </ol>
-      <button className="week-nav" onClick={() => onPick(addDays(first, 7))} aria-label="下一週"><IconChevronRight /></button>
+      </SegmentedControl>
+      <Button variant="ghost" size="sm" iconOnly icon={<IconChevronRight />} aria-label="下一週" onClick={() => onPick(addDays(first, 7))} />
     </nav>
+  );
+}
+
+/** 「選日期」：玻璃按鈕 + 看不見的原生日期欄位。按下去時叫出系統的日期選擇器（手機上就是原生的滾輪） */
+function DatePickButton({ value, onPick }: { value: DateStr; onPick: (d: DateStr) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const open = () => {
+    const el = input.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  return (
+    <span className="date-picker">
+      <Button size="sm" icon={<IconCalendar size="sm" />} onClick={open}>選日期</Button>
+      <input ref={input} type="date" tabIndex={-1} aria-label="選擇日期" value={value} onChange={(e) => e.target.value && onPick(e.target.value)} />
+    </span>
   );
 }
 

@@ -1,0 +1,212 @@
+// 玻璃效果的「安全閥」：決定要不要啟動 WebGL 玻璃引擎，並在裝置跟不上時自動降級。
+//
+// 為什麼需要：玻璃引擎在畫面上畫 WebGL，電腦和新手機都很順，但老舊手機、省電模式、
+// 沒有硬體加速的瀏覽器可能會卡。與其賭「應該沒問題」，不如讓網站自己量、自己退路：
+//   1. 開頁前就判斷：使用者開了「省流量」「減少透明度」、記憶體很小 → 直接用簡易畫面（純 CSS，不開 WebGL）。
+//   2. 使用中持續量：互動（點、打字、捲動）時如果畫面連續掉到 15 fps 以下，就即時關掉玻璃引擎，
+//      並記住這台裝置（localStorage），之後直接用簡易畫面。
+//   3. 一律可手動覆蓋：網址加 ?glass=off 強制簡易、?glass=on 強制玻璃（並清除記憶）、?perf=1 顯示即時 FPS。
+//
+// 「簡易畫面」就是玻璃元件原本內建的 CSS 備援外觀（WebGL2 不可用時也是這個），不是壞掉的畫面。
+// 關閉方式：玻璃引擎建立前讓 canvas.getContext('webgl2') 回傳 null；已經建立後則呼叫
+// WEBGL_lose_context 觸發元件庫自己的「context lost → 退回 CSS」流程。不修改任何元件庫檔案。
+
+export type GlassMode = 'full' | 'lite';
+
+const STORE = 'glass-mode';
+const ATTR = 'glass';
+/** 載入後這段時間不評分：第一次畫玻璃要編譯 shader，慢是一次性的。 */
+const WARMUP_MS = 4000;
+/** 互動後持續取樣的時間。 */
+const SAMPLE_MS = 1600;
+/** 單一視窗內，超過這個間隔的畫面算「很慢」（約 15 fps 以下）。 */
+const SLOW_FRAME_MS = 66;
+const SLOW_FRAMES_PER_WINDOW = 4;
+const VERY_SLOW_FRAME_MS = 140;
+const STRIKES_TO_DEGRADE = 2;
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+let mode: GlassMode = 'full';
+let reason = '';
+const contexts: WebGL2RenderingContext[] = [];
+
+export const getGlassMode = (): GlassMode => mode;
+export const getGlassReason = (): string => reason;
+export function subscribeGlassMode(l: Listener) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
+/** 「這台跑不順」的記憶只保留這麼久，之後重新試一次玻璃：瀏覽器或系統更新後可能就跑得動了，也避免一次誤判變成永久。 */
+const STORE_TTL_MS = 14 * 24 * 3600 * 1000;
+
+function readStore(): string | null {
+  try {
+    const raw = localStorage.getItem(STORE);
+    if (!raw) return null;
+    const [value, stamp] = raw.split('@');
+    if (stamp && Date.now() - Number(stamp) > STORE_TTL_MS) {
+      localStorage.removeItem(STORE);
+      return null;
+    }
+    return value ?? null;
+  } catch {
+    return null;
+  }
+}
+function writeStore(v: 'lite' | null) {
+  try {
+    if (v) localStorage.setItem(STORE, `${v}@${Date.now()}`);
+    else localStorage.removeItem(STORE);
+  } catch {
+    /* 無痕模式或被封鎖：這次有效就好 */
+  }
+}
+
+function setMode(next: GlassMode, why: string) {
+  mode = next;
+  reason = why;
+  document.documentElement.dataset[ATTR] = next;
+  listeners.forEach((l) => l());
+}
+
+/** 開頁前就能判斷的「這台不適合玻璃」訊號。回傳原因，沒有就回傳空字串。 */
+function weakDeviceSignal(): string {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+  if (nav.connection?.saveData) return '已開啟省流量模式';
+  if (window.matchMedia('(prefers-reduced-transparency: reduce)').matches) return '系統設定為減少透明度';
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0 && nav.deviceMemory <= 2) return '裝置記憶體偏小';
+  return '';
+}
+
+function install() {
+  const params = new URLSearchParams(location.search);
+  const force = params.get('glass');
+  let start: GlassMode = 'full';
+  let why = '';
+  if (force === 'on') {
+    writeStore(null);
+    why = '網址指定 ?glass=on';
+  } else if (force === 'off') {
+    writeStore('lite');
+    start = 'lite';
+    why = '網址指定 ?glass=off';
+  } else if (readStore() === 'lite') {
+    start = 'lite';
+    why = '先前偵測到這台裝置跑不順，已改用簡易畫面';
+  } else {
+    const weak = weakDeviceSignal();
+    if (weak) {
+      start = 'lite';
+      why = weak;
+    }
+  }
+
+  // canvas.getContext 的薄薄一層：簡易模式下假裝沒有 WebGL2（元件庫就用 CSS 備援）；
+  // 完整模式下只是記住引擎的 context，之後要降級時才關得掉。
+  const original = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+    if (type === 'webgl2' || type === 'webgl' || type === 'experimental-webgl') {
+      if (mode === 'lite') return null;
+      const ctx = (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      if (ctx && type === 'webgl2') contexts.push(ctx as WebGL2RenderingContext);
+      return ctx;
+    }
+    return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+  } as typeof original;
+
+  setMode(start, why);
+  if (start === 'full') watchFrames();
+  if (params.get('perf') === '1') overlay();
+}
+
+/** 即時降級：關掉引擎的 WebGL context，所有玻璃元件自己退回 CSS 外觀。 */
+export function degradeGlass(why: string) {
+  if (mode === 'lite') return;
+  writeStore('lite');
+  setMode('lite', why);
+  for (const gl of contexts) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  contexts.length = 0;
+  console.info(`[glass] 已改用簡易畫面：${why}。網址加 ?glass=on 可以重新開啟玻璃效果。`);
+}
+
+// ---------------------------------------------------------------------
+// 量畫面順不順：只在「有人在操作」的那 1.6 秒取樣，平常不跑任何 requestAnimationFrame。
+// ---------------------------------------------------------------------
+let sampleUntil = 0;
+let sampling = false;
+let strikes = 0;
+const bootAt = performance.now();
+
+function watchFrames() {
+  const arm = () => {
+    if (mode !== 'full' || document.hidden) return;
+    sampleUntil = performance.now() + SAMPLE_MS;
+    if (!sampling) startWindow();
+  };
+  for (const type of ['pointerdown', 'keydown', 'scroll', 'wheel'] as const) window.addEventListener(type, arm, { passive: true, capture: true });
+}
+
+function startWindow() {
+  sampling = true;
+  let last = 0;
+  let slow = 0;
+  let verySlow = 0;
+  let frames = 0;
+  const tick = (now: number) => {
+    if (document.hidden) last = 0; // 分頁被切到背景再回來的那一格不算
+    if (last) {
+      const d = now - last;
+      frames++;
+      if (d > SLOW_FRAME_MS) slow++;
+      if (d > VERY_SLOW_FRAME_MS) verySlow++;
+    }
+    last = now;
+    if (now < sampleUntil && mode === 'full') return void requestAnimationFrame(tick);
+    sampling = false;
+    if (mode !== 'full' || performance.now() - bootAt < WARMUP_MS || frames < 6) return;
+    if (slow >= SLOW_FRAMES_PER_WINDOW || verySlow >= 2) {
+      if (++strikes >= STRIKES_TO_DEGRADE) degradeGlass(`互動時畫面不流暢（${slow} 格慢於 ${SLOW_FRAME_MS}ms）`);
+    } else strikes = Math.max(0, strikes - 1);
+  };
+  requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------------
+// ?perf=1：左下角的小面板，讓你在自己的手機上直接看 FPS（點一下可以切換玻璃／簡易畫面）。
+// ---------------------------------------------------------------------
+function overlay() {
+  const box = document.createElement('button');
+  box.type = 'button';
+  box.setAttribute('aria-label', '效能面板：點一下切換玻璃或簡易畫面');
+  box.style.cssText =
+    'position:fixed;left:8px;bottom:8px;z-index:2147483647;font:12px/1.4 ui-monospace,Menlo,monospace;color:#fff;background:rgba(0,0,0,.72);border:0;border-radius:10px;padding:6px 10px;text-align:left;white-space:pre';
+  box.onclick = () => {
+    const next = mode === 'full' ? 'off' : 'on';
+    const url = new URL(location.href);
+    url.searchParams.set('glass', next);
+    location.href = url.toString();
+  };
+  document.body.appendChild(box);
+  let last = performance.now();
+  let frames = 0;
+  let worst = 0;
+  let prev = last;
+  const loop = (now: number) => {
+    frames++;
+    worst = Math.max(worst, now - prev);
+    prev = now;
+    if (now - last >= 500) {
+      const fps = Math.round((frames * 1000) / (now - last));
+      box.textContent = `FPS ${fps}   最慢一格 ${Math.round(worst)}ms\n玻璃：${mode === 'full' ? '開' : '關（簡易畫面）'}${reason ? `\n${reason}` : ''}`;
+      last = now;
+      frames = 0;
+      worst = 0;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+if (typeof window !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && !document.documentElement.dataset[ATTR]) install();

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
-import { ToastProvider } from '@/components/ui';
+import { UiProvider } from '@/components/ui';
 import '@fontsource-variable/noto-sans-tc';
 import './globals.css';
 
@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="zh-Hant-TW">
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <UiProvider>{children}</UiProvider>
       </body>
     </html>
   );

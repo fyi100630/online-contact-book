@@ -56,6 +56,8 @@
 ### 6. CSRF、XSS、點擊劫持
 - 所有寫入請求都要求 `Origin` 和網站同源，而且必須是 `application/json`。再加上 `SameSite=Strict` cookie，三層防護。
 - **CSP（Content Security Policy）**：每次請求產生新的 nonce，只有帶正確 nonce 的 script 能執行（`'strict-dynamic'`），不允許 `eval`、inline script、外部網域。就算有人想辦法塞了 `<script>`，瀏覽器也不會執行。
+  - **唯一的例外是樣式：`style-src 'self' 'unsafe-inline'`。** 液態玻璃元件庫（`src/components/liquid-glass`，見 [DESIGN.md](./DESIGN.md)）在執行時會自己往 `<head>` 注入 `<style>`、並用 inline style 設定玻璃的位置與尺寸；React 無法替這些元素加 nonce，所以樣式必須允許 inline。
+  - 這只放寬「樣式」，`script-src` 一個字都沒動，仍然只認 nonce 加 `'strict-dynamic'`。`img-src 'self' data:`、`font-src 'self'`、`connect-src 'self'`、`form-action 'self'`、`base-uri 'none'`、`object-src 'none'`、`frame-ancestors 'none'` 也都沒變，所以即使有人真的注入了 CSS，也沒辦法靠 `url()`／`@import` 把資料送到外部網域，更不能執行 script。
 - 所有使用者輸入都由 React 轉義後輸出，沒有使用 `innerHTML`。公告裡的網址只轉成 `http/https` 連結，並加上 `rel="noopener noreferrer"`。
 - `X-Frame-Options: DENY` 加 `frame-ancestors 'none'`，防止被嵌入其他網站做點擊劫持。
 - 其他 header：HSTS、`nosniff`、`Referrer-Policy`、`Permissions-Policy`、`Cross-Origin-Opener-Policy`。
@@ -87,5 +89,6 @@
 - **沒有兩步驟驗證（2FA）。** 幹部或小老師的帳號密碼外洩時，對方可以修改或刪除事項。但所有動作都有紀錄而且可以還原，管理員也可以立刻停用帳號。
 - **帳號鎖定可能被濫用。** 知道某人帳號名稱的人，可以故意輸錯讓對方被鎖（最長 24 小時）。這是防暴力破解的代價；管理員可以在後台「登入紀錄」立刻解鎖，再到 Vercel Firewall 封掉那個 IP。
 - **資料庫 TLS 沒有驗證憑證鏈**（`ssl: 'require'`），連線有加密，但不檢查 Supabase 的 CA。Vercel 和 Supabase 之間是雲端業者的網路，風險很低。
+- **`style-src` 允許 inline 樣式**（原因見第 6 節）。殘留風險：萬一有人能注入 HTML，他可以改變畫面外觀（例如蓋住按鈕、偽造一段文字）。目前使用者輸入都由 React 轉義、沒有 `innerHTML`，所以沒有已知的注入點；要完全收回這個例外，必須換掉無法加 nonce 的玻璃元件，或改成在 build 時把樣式抽成檔案。
 - **聯絡簿內容本身是公開的**（照原本的設計，學生和家長不用登入就能看）。請不要在事項裡寫學生個資。
 - **App 安裝統計可以被灌水。** `POST /api/installations` 不需要登入（App 一打開就要回報），任何人都能送假的安裝 ID 讓數字變大。只影響管理員看到的統計數字，不影響聯絡簿內容；表裡只有隨機 ID、版本號和時間，不記錄 IP 或裝置資訊。

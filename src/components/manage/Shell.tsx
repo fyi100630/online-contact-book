@@ -8,6 +8,7 @@ import { ROLE_LABEL, type LoginActivitySummary, type SessionUser } from '@/lib/s
 import {
   IconAlert, IconBook, IconDatabase, IconExternal, IconGrid, IconHistory, IconList, IconLogout, IconMegaphone, IconMenu, IconPhone, IconShield, IconTrash, IconUser, IconUsers,
 } from '../icons';
+import { Button } from '../ui';
 
 /** 24 小時內登入失敗超過這個數字，後台首頁就提醒管理員 */
 const LOGIN_FAIL_WARN = 30;
@@ -67,10 +68,10 @@ export function Shell({ user, classTitle, children }: { user: SessionUser; class
 
   return (
     <div className="shell">
-      <div className="mobile-bar">
-        <button className="btn btn-ghost btn-icon" onClick={() => setOpen(true)} aria-label="開啟選單"><IconMenu /></button>
+      <header className="mobile-bar">
+        <Button variant="ghost" iconOnly onClick={() => setOpen(true)} aria-label="開啟選單"><IconMenu /></Button>
         <span className="brand-name">{classTitle}</span>
-      </div>
+      </header>
       {open && <button className="sidebar-scrim" aria-label="關閉選單" onClick={() => setOpen(false)} />}
       <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="管理選單">
         <Link href="/" className="brand">
@@ -96,7 +97,7 @@ export function Shell({ user, classTitle, children }: { user: SessionUser; class
             <span className="me-name">{user.displayName}</span>
             <span className="me-role">{user.username}，{ROLE_LABEL[user.role]}</span>
           </div>
-          <button className="nav-link btn-ghost" onClick={logout}><IconLogout /> 登出</button>
+          <button className="nav-link" onClick={logout}><IconLogout /> 登出</button>
         </div>
       </aside>
       <main className="main">

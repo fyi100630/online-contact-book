@@ -130,8 +130,8 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 
 | 時機 | 條件 |
 | --- | --- |
-| 開頁前 | 使用者開了「省流量」（`saveData`）、系統「減少透明度」、`deviceMemory ≤ 1` → `lite`；`deviceMemory ≤ 2` 或 `hardwareConcurrency ≤ 2` → `balanced` |
-| 使用中 | 載入 4 秒後，互動（點、打字、捲動）的那 1.6 秒內，有 ≥ 4 格慢於 66 ms（約 15 fps 以下）、或 ≥ 2 格慢於 140 ms；連續 2 次就退一階（中間有一次順暢就扣回一次） |
+| 開頁前 | 使用者開了「省流量」（`saveData`）、系統「減少透明度」、`deviceMemory ≤ 1` → `lite`；`deviceMemory ≤ 2` 或 `hardwareConcurrency ≤ 2` → `balanced`；**觸控裝置（`hover: none` 且 `pointer: coarse`，也就是手機、平板）→ `balanced`**：大面板的清透玻璃在滑動時每一格都要重拍背景，實機回報「滑起來卡爆」（不寫進記憶，`?glass=on` 仍可強制完整玻璃） |
+| 使用中 | 載入 4 秒後，互動（點、打字、捲動）的那 1.6 秒內，有 ≥ 8 格慢於 40 ms（約 25 fps 以下）、或 ≥ 2 格慢於 100 ms（原本是 66 ms／15 fps，太寬：20～30 fps 的頓挫已經很卡，卻從不觸發）；連續 2 次就退一階（中間有一次順暢就扣回一次） |
 
 第一次畫玻璃要編譯 shader，慢是一次性的，所以載入後 4 秒內不評分。沒有修改任何元件庫的檔案。
 

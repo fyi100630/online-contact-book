@@ -3,7 +3,7 @@
 // 為什麼需要：玻璃引擎在畫面上畫 WebGL，電腦和新手機都很順，但老舊手機、省電模式、
 // 沒有硬體加速的瀏覽器可能會卡。與其賭「應該沒問題」，不如讓網站自己量、自己退路：
 //   1. 開頁前就判斷：使用者開了「省流量」「減少透明度」、記憶體很小 → 直接用簡易畫面（純 CSS，不開 WebGL）。
-//   2. 使用中持續量：互動（點、打字、捲動）時如果畫面連續掉到 15 fps 以下，就一階一階退：
+//   2. 使用中持續量：互動（點、打字、捲動）時如果畫面連續掉到約 25 fps 以下，就一階一階退（手機一開始就是 balanced）：
 //        full      全部都是液態玻璃（大面板會折射背景）
 //        balanced  大面板改成 CSS 霜化玻璃；按鈕、分頁、輸入框、對話框的手感仍是液態玻璃（這些都很小，幾乎不花力氣）
 //        lite      完全不開 WebGL，整站純 CSS
@@ -23,10 +23,10 @@ const ATTR = 'glass';
 const WARMUP_MS = 4000;
 /** 互動後持續取樣的時間。 */
 const SAMPLE_MS = 1600;
-/** 單一視窗內，超過這個間隔的畫面算「很慢」（約 15 fps 以下）。 */
-const SLOW_FRAME_MS = 66;
-const SLOW_FRAMES_PER_WINDOW = 4;
-const VERY_SLOW_FRAME_MS = 140;
+/** 單一視窗內，超過這個間隔的畫面算「慢」（約 25 fps 以下）。原本設 66 ms（15 fps）太寬：20～30 fps 的頓挫手感已經很卡，卻從來不會觸發。 */
+const SLOW_FRAME_MS = 40;
+const SLOW_FRAMES_PER_WINDOW = 8;
+const VERY_SLOW_FRAME_MS = 100;
 const STRIKES_TO_DEGRADE = 2;
 
 type Listener = () => void;
@@ -84,6 +84,10 @@ function weakDeviceSignal(): { mode: GlassMode; why: string } | null {
   if (typeof mem === 'number' && mem > 0 && mem <= 1) return { mode: 'lite', why: '裝置記憶體很小' };
   if (typeof mem === 'number' && mem > 0 && mem <= 2) return { mode: 'balanced', why: '裝置記憶體偏小' };
   if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 2) return { mode: 'balanced', why: '處理器核心數偏少' };
+  // 觸控裝置（手機、平板）：大面板的清透玻璃在滑動時每一格都要重拍背景（走 DOM、畫到畫布、上傳貼圖），
+  // 這是手機上最貴的一件事，實際回報「滑起來卡爆」。所以手機一開始就用 balanced：大面板改 CSS 霜化（滑動時零重拍），
+  // 按鈕、輸入框、分頁、對話框仍是液態玻璃。不寫進記憶；?glass=on 仍可強制完整玻璃。
+  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return { mode: 'balanced', why: '觸控裝置：大面板改用霜化玻璃，滑動才順' };
   return null;
 }
 

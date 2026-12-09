@@ -39,7 +39,7 @@ const TONE: Record<ButtonVariant, string> = {
   secondary: 'bg-(--btn-bg) text-(--ink)',
   ghost: 'bg-(--ghost-bg) text-(--ink-2)',
   danger: 'bg-(--danger) text-(--danger-ink)',
-  'danger-ghost': 'bg-(--danger-soft) text-(--danger)',
+  'danger-ghost': 'bg-(--danger-ghost) text-(--danger)',
 };
 
 type ButtonProps = {
@@ -184,7 +184,7 @@ function ConfirmHost({ children }: { children: ReactNode }) {
           {opts?.description && <GlassDialogDescription>{opts.description}</GlassDialogDescription>}
           <GlassDialogFooter>
             <GlassDialogClose>{opts?.cancel ?? '取消'}</GlassDialogClose>
-            <GlassDialogClose variant={opts?.destructive ? 'destructive' : 'solid'} value="confirm">
+            <GlassDialogClose variant={opts?.destructive ? 'destructive' : 'solid'} value="confirm" className={opts?.destructive ? 'ui-confirm-danger' : 'ui-confirm-solid'}>
               {opts?.confirm}
             </GlassDialogClose>
           </GlassDialogFooter>

@@ -51,6 +51,8 @@
   --danger: #962019;
   --danger-ink: #ffffff;
   --danger-soft: rgb(150 32 25 / 0.13);
+  /* 「停用」這種小按鈕（danger-ghost）的底：以白為底的淡粉色。只用 13% 的紅疊在面板上，底色偏暗，紅字壓不過 4.5:1 */
+  --danger-ghost: rgb(255 234 231 / 0.8);
   --warn: #6b4300;
   /* 暖琥珀（不是棕色的半透明）：疊在玻璃上才不會變成一塊混濁的橄欖色 */
   --warn-soft: rgb(255 183 64 / 0.27);
@@ -105,6 +107,7 @@
     --danger: #ff9f95;
     --danger-ink: #2a0a08;
     --danger-soft: rgb(255 159 149 / 0.17);
+    --danger-ghost: rgb(255 159 149 / 0.17);
     --warn: #f5c070;
     --warn-soft: rgb(245 192 112 / 0.17);
     --ok: #a9c3ff;
@@ -188,8 +191,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
    ===================================================================== */
 .surface {
   --r: 28px; --_t: var(--s-tint, 45%);
+  /* 霜化的底色單獨成一個變數：.alert 這類「再疊一層色」的面板要把色疊在霜上，不能取代它（見 .alert-*） */
+  --s-frost: color-mix(in srgb, var(--glass-tint) var(--_t), transparent);
   position: relative; border-radius: var(--r); color: var(--ink);
-  background: color-mix(in srgb, var(--glass-tint) var(--_t), transparent);
+  background: var(--s-frost);
   -webkit-backdrop-filter: blur(var(--s-blur, 9px)) saturate(1.5); backdrop-filter: blur(var(--s-blur, 9px)) saturate(1.5);
   box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-hi);
 }
@@ -240,6 +245,13 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 .ui-field-flat:disabled { cursor: not-allowed; opacity: 0.4; }
 /* 下拉選單：按鈕那一顆在版面裡要撐滿 */
 .ui-select { min-width: 0; }
+/* 下拉清單在「簡易畫面」（沒有 WebGL，元件庫標成 data-glass-off）時的備援底色：元件庫（liquid-glass/glass-popup.tsx，不能改）
+   的深色版只認 .dark 或 [data-theme=dark]，而本站跟著系統（prefers-color-scheme），所以暗色下清單會變成一塊白板。
+   這裡補上暗色版；字色要一起換，因為元件庫在這個狀態下寫死 text-neutral-900。
+   元件庫的這段樣式沒放進 layer，所以用 !important（原因同下面的分頁）。亮色不用動：白底深字本來就對。 */
+@media (prefers-color-scheme: dark) {
+  [data-glass-popup][data-glass-off] { background: color-mix(in srgb, var(--glass-tint) 88%, transparent) !important; border-color: var(--glass-edge) !important; color: var(--ink) !important; }
+}
 @media (pointer: coarse) {
   .ui-btn { min-height: 44px; }
   .ui-btn-icon { min-width: 44px; }
@@ -271,10 +283,13 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 .switch-label { min-width: 0; }
 
 .alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-radius: 18px; font-size: 14px; }
-.alert-warn { background: var(--warn-soft); color: var(--warn); }
-.alert-danger { background: var(--danger-soft); color: var(--danger); }
-.alert-info { background: var(--primary-soft); color: var(--primary); }
-.alert-ok { background: var(--ok-soft); color: var(--ok); }
+/* 提示框的底色是「疊」在霜化玻璃上的一層淡色，不是取代它：.alert 如果同時是 <Surface>，在 balanced／簡易模式（玻璃層關掉、
+   只剩 CSS 霜化）下，只有淡色的話等於整塊透明，字直接壓在鮮豔的桌布光球上，量到的對比不到 4.5:1（見 docs/DESIGN.md 的量測）。
+   玻璃畫好時元件庫會把 host 的 background 清成透明（!important），所以完整模式的外觀不變。不是 Surface 的 .alert（表單裡的錯誤訊息）沒有 --s-frost，疊在透明上，跟以前一樣。 */
+.alert-warn { background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--s-frost, transparent); color: var(--warn); }
+.alert-danger { background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--s-frost, transparent); color: var(--danger); }
+.alert-info { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--s-frost, transparent); color: var(--primary); }
+.alert-ok { background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--s-frost, transparent); color: var(--ok); }
 .alert-banner a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
 
 /* 徽章：CSS 珠子（半透明、一圈細邊、頂邊高光）。不是玻璃表面：玻璃徽章會一直流動，放十個就是十個一直在耗電的小引擎 */
@@ -353,7 +368,7 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 .day.is-weekend .day-num { color: var(--ink-3); }
 .day.is-today .day-num { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
 .day[aria-checked='true'] .day-num { color: var(--sel-ink); box-shadow: none; }
-.day[aria-checked='true'] .day-wd { color: var(--sel-ink); }
+.day[aria-checked='true'] .day-wd, .day[aria-checked='true'] .day-has { color: var(--sel-ink); }
 
 .notice { padding: 18px 20px; display: flex; gap: 14px; align-items: flex-start; }
 .notice-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 13px; color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 1px 0 var(--glass-hi); }
@@ -370,17 +385,21 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 .filters::-webkit-scrollbar { display: none; }
 .chip-count { font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 4px; }
 /* 「未選取」的分頁文字：元件庫（liquid-glass/glass-tabs.tsx，不能改）寫死 text-neutral-500（#737373），
-   壓在我們的淺色底上只有 3.68:1，過不了 WCAG AA 的 4.5:1（axe 掃到的）。
+   壓在我們的淺色底上過不了 WCAG AA 的 4.5:1（axe 當時掃到 3.68:1）。
    元件庫的 class 在 utilities 層、我們在 app 層，一般宣告打不過它，所以用 !important
    （!important 的層級順序是反過來的：越早的層越贏）。選取的那一格本來就是深色字，不用動。
-   數字（.chip-count）也不能再用 opacity 稀釋：75% 透明度會把 --ink-3 的 5.8:1 又拉回約 3.4:1。 */
+   數字（.chip-count）也不能再用 opacity 稀釋：75% 的透明度會讓 --ink-3 掉到 AA 以下。 */
 .ui-tabs [data-slot='segmented-control-item'][aria-checked='false'] { color: var(--ink-3) !important; }
 .ui-tabs [data-slot='segmented-control-item'][aria-checked='false']:hover { color: var(--ink) !important; }
-/* 分頁的軌道：元件庫給的是 bg-black/5（utilities 層）。看板的篩選列直接坐在桌布上，字會壓在最鮮豔的綠／藍光球上（手機亮色量到 3.2:1），
+/* 分頁的軌道：元件庫給的是 bg-black/5（utilities 層）。看板的篩選列直接坐在桌布上，字會壓在最鮮豔的綠／藍光球上（手機亮色量不到 4.5:1），
    所以換成不透明的霜面。軌道不是玻璃畫的（只有鏡片是），宿主也不會被標 data-glass-ready，所以不怕被「畫好就透明」那條蓋掉。 */
 .ui-tabs { background: var(--tabs-track) !important; box-shadow: inset 0 0 0 1px var(--tabs-edge); }
-/* 輸入框的提示字：元件庫用「文字色 + 50% 不透明度」，壓在玻璃上只有約 3.3:1。改成 --ink-3、不淡化。 */
+/* 輸入框的提示字：元件庫用「文字色 + 50% 不透明度」，壓在玻璃上過不了 4.5:1。改成 --ink-3、不淡化。 */
 .ui-field input::placeholder { color: var(--ink-3) !important; opacity: 1 !important; }
+/* 確認對話框的按鈕：元件庫寫死 Apple 的 systemBlue（白字壓 #0088ff 只有約 3.5:1）和 systemRed（#ff383c 的字就算壓在純白上也只有約 3.6:1），
+   都過不了 AA。ui.tsx 的 useConfirm 幫它們加了 class，這裡換成我們的 token（!important 的原因同上面的分頁）。 */
+.ui-confirm-solid { background-color: var(--primary) !important; color: var(--primary-ink) !important; }
+.ui-confirm-danger { color: var(--danger) !important; }
 
 /* 每個類別是一張玻璃面板：左邊科目欄，中間內容，右邊什麼時候交 */
 .sheets { display: flex; flex-direction: column; gap: 16px; }
@@ -469,7 +488,9 @@ body:has([role='dialog'][data-open], [role='alertdialog'][data-open], .sidebar.i
 .demo-hint-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--warn); }
 .demo-hint-sub { margin: 0; font-size: 13px; color: var(--ink-2); }
 .demo-hint-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.demo-hint-note { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+/* 按鈕裡的小字用 --ink-2、不用 --ink-3：簡易畫面（沒有玻璃重畫）下，按鈕就是 15% 的白蓋在琥珀底上，
+   暗色時比玻璃模式亮，--ink-3 的小字實測只有 3.95:1（pixel-contrast，lite／暗色，桌機與手機一樣）。 */
+.demo-hint-note { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--ink-2); }
 
 /* =====================================================================
    管理後台
@@ -502,8 +523,12 @@ button.nav-link { border: 0; background: none; width: 100%; text-align: left; }
 
 .list { display: flex; flex-direction: column; padding: 6px 0; }
 .list-day { padding: 10px 20px 4px; font-size: 13px; font-weight: 800; color: var(--ink-3); }
-.list-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 20px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; transition: background-color 0.2s; }
-.list-row:hover { background: var(--bg-2); }
+.list-row { position: relative; isolation: isolate; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 20px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
+/* 滑過去的底色放在 ::before，不要用 .list-row 自己的 background：列裡如果有玻璃按鈕（垃圾桶的「還原」），
+   元件庫的 surfaceColorOf() 會把「往上第一個有背景色的祖先」當成按鈕的底，而且只取 RGB、丟掉透明度，
+   半透明白 9% 的 hover 底就被當成整片純白，暗色下按鈕變成近乎純白、白字幾乎看不見（截圖看得到）。 */
+.list-row::before { content: ''; position: absolute; inset: 2px 8px; z-index: -1; border-radius: 14px; background: var(--bg-2); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.list-row:hover::before { opacity: 1; }
 .list-row:focus-visible { outline-offset: -3px; }
 .list > :last-child { border-bottom: 0; }
 .list-date { font-size: 13px; color: var(--ink-2); font-weight: 700; }

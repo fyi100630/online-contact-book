@@ -8,7 +8,7 @@
 //        balanced  大面板改成 CSS 霜化玻璃；按鈕、分頁、輸入框、對話框的手感仍是液態玻璃（這些都很小，幾乎不花力氣）
 //        lite      完全不開 WebGL，整站純 CSS
 //      退一階之後會記住這台裝置（localStorage，14 天），之後直接從那一階開始。
-//   3. 一律可手動覆蓋：網址加 ?glass=on 強制全開（並清除記憶）、?glass=balanced、?glass=off 強制簡易、?perf=1 顯示即時 FPS。
+//   3. 一律可手動覆蓋：網址加 ?glass=on 強制全開（清除記憶，而且這一次載入內不再自動降級）、?glass=balanced、?glass=off 強制簡易、?perf=1 顯示即時 FPS。
 //
 // 「簡易畫面」就是玻璃元件原本內建的 CSS 備援外觀（WebGL2 不可用時也是這個），不是壞掉的畫面。
 // 關閉方式：玻璃引擎建立前讓 canvas.getContext('webgl2') 回傳 null；已經建立後則呼叫
@@ -90,6 +90,8 @@ function weakDeviceSignal(): { mode: GlassMode; why: string } | null {
 function install() {
   const params = new URLSearchParams(location.search);
   const force = params.get('glass');
+  // 只有三個有效值才算「強制」；手誤打成 ?glass=true 之類的不該把安全閥關掉。
+  const forced = force === 'on' || force === 'balanced' || force === 'off';
   let start: GlassMode = 'full';
   let why = '';
   const stored = readStore();
@@ -129,7 +131,10 @@ function install() {
   } as typeof original;
 
   setMode(start, why);
-  if (start !== 'lite') watchFrames();
+  // 網址指定了 ?glass=（on／balanced／off）是「強制」：這一次載入內照使用者說的，不再自動降級。否則在跑不動的機器上，
+  // 按了「重新開啟」（?glass=on）幾秒後又被降回去；也讓自動化量測（scripts/pixel-contrast.mjs）能釘住要量的模式，
+  // 不會因為量測機器太忙而量到降級後的畫面。只對這一次載入有效；沒帶 ?glass= 的下一次載入照常自動判斷。
+  if (start !== 'lite' && !forced) watchFrames();
   if (params.get('perf') === '1') overlay();
 }
 

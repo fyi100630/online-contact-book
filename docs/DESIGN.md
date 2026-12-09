@@ -137,9 +137,10 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 
 手動控制（網址參數）：
 
-- `?glass=on`：強制完整玻璃（並清除記憶）。
+- `?glass=on`：強制完整玻璃（清除記憶）。
 - `?glass=balanced`：面板改 CSS 霜化，控制項仍是玻璃（並記住）。
 - `?glass=off`：強制簡易畫面（並記住）。
+- **網址帶了 `?glass=on`、`?glass=balanced` 或 `?glass=off` 時，這一次載入內安全閥就不再動**（強制就是強制；否則在跑不動的機器上，按了「重新開啟」幾秒後又被降回去）。其他值（例如手誤打的 `?glass=true`）不算強制，照常自動判斷。下一次沒帶時也照常自動判斷。`scripts/pixel-contrast.mjs` 靠這個釘住要量的模式（量測機器太忙時安全閥會誤動，量到的就不是要量的畫面）。
 - `?perf=1`：左下角出現 FPS 小面板，**點一下**依序切換 完整 → 霜化面板 → 簡易畫面。想在自己的手機上檢查順不順，用這個最快。
 
 ## 效能實測
@@ -191,11 +192,48 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 2. 做這幾個動作：看板切換日期、捲動、開「整週」；進後台「事項」→「新增事項」並打字；「帳號管理」按「停用」。FPS 維持在 50 以上就是順的。
 3. 如果小面板顯示已降階，表示那台機器跑玻璃吃力、安全閥啟動了（這是設計行為）。點一下小面板可以手動切換三階，比較看看。
 
+## 文字對比實測（真實像素）
+
+> **為什麼不能只靠 axe**：axe 只讀 DOM 裡寫的背景色。玻璃是 WebGL 畫在畫布上的，半透明底色疊起來之後是什麼顏色，DOM 裡沒有。所以「axe 零違規」只代表字色對得上 CSS 裡**寫的**底色，**不代表人真的讀得清楚**。這個專案的 axe 從頭到尾都是零違規，但在真實像素上量，一路抓到過 3.7:1 的警示橫幅、暗色下白底白字的按鈕（1.0:1）、亮金色底配白字的示範帳號按鈕（1.5:1）、暗色下一塊白板的下拉清單。
+
+方法（`scripts/pixel-contrast.mjs`）：開真瀏覽器，把頁面上所有文字藏起來（只動 `-webkit-text-fill-color`），截圖，再量每個文字框裡**每一個像素**與字色的 WCAG 對比（字有 `opacity` 時先混色）。每頁由上往下逐段捲動、每段截一張，所以玻璃跟真人使用時一樣是「捲到才畫」。
+
+判定：
+
+- 文字框內有 **10% 以上**的像素低於 AA 就不達標（第 10 百分位，p10）。一般字 4.5:1；≥ 24px、或 ≥ 18.66px 且粗體的大字 3:1。這樣玻璃邊緣的單點高光不會誤判，代價是**個別像素可以略低於 AA**。
+- 停用的控制項（`disabled`）依 WCAG 1.4.3 免除，但會計數（每組 4 個，報告裡列出）。
+- 每種玻璃模式（`full`／`balanced`／`lite`）都量一遍；每頁用 `?glass=…` 釘住模式，量完驗證 `<html data-glass>` 沒有被安全閥降級，降級的那一頁不算數、會重量。
+- 一組 = 21 個畫面：登入頁（未登入）、看板 `/`（未登入）、看板（登入後）、後台 10 頁、5 個對話框（整週、新增事項、停用確認、重設密碼確認、新增帳號）、下拉選單、2 種通知（成功、錯誤）。桌機另外量「滑鼠停在每種玻璃控制項上」。
+
+結果（正式版 build；每格是量到的文字段數；**全部 0 項不達標、0 頁量測無效、0 次因機器忙而重量**）：
+
+| 模式 | 桌機・亮（含 hover） | 桌機・暗（含 hover） | 手機・亮 | 手機・暗 |
+| --- | --- | --- | --- | --- |
+| `full` | 2128 | 2128 | 1788 | 1788 |
+| `balanced` | 2188 | 2188 | 1808 | 1808 |
+| `lite` | 2188 | 2188 | 1829 | 1829 |
+
+段數會隨資料略有出入：`/manage/security` 會列出登入裝置，每次量測都多登入一次，列表就長一點。
+
+**這張表的版本註記**：上面的完整矩陣量完之後，腳本又補了三個盲點（Switch 標籤、左下角「示範資料」標籤、對話框內部的捲動區，見下面「量測本身也有陷阱」）。這三處另外對 `/login`、`/`、「新增事項」對話框，三種模式 × 四種組合重量過：全部通過（示範標籤 7.8～10.4:1；「標為重要」p10 12.2～16.4:1，最低像素 8.7:1）；**完整矩陣沒有用新版腳本整個重跑**。
+
+**餘裕不大的地方**（通過，但以後改色時最先壞）：後台使用者頁的「停用」按鈕（手機亮色 p10 = 4.61:1、個別像素最低 4.40:1；手機暗色的確認框 4.61:1／4.38:1），以及側欄選取列的字（桌機亮色 4.93:1）。其他都在 5:1 以上。
+
+**量到的「最低像素」偏低，不一定是字**：輸入框的提示字，lite 手機暗色量到最低 2.3:1，p10 卻是 5.3:1。逐列像素實測確認：量測矩形從輸入框的上緣開始，框進了宿主上緣那條 1px 的內亮邊（`inset 0 1px 0 rgb(255 255 255 / .12)`，只佔矩形的 7.9%，低於 10% 的門檻），字所在的其他各列是 5.25～5.81:1。
+
+**沒有量到、也沒有證明的**：
+
+- 按下（pressed）與鍵盤焦點的樣子、輸入框裡「已經打的字」（用 `--ink`，最高對比的 token）、動畫進行到一半的畫面（只量穩定後的）。
+- hover 只在桌機量，而且相同標籤的控制項（例如每一列的「停用」）只量第一個。
+- 只有 Chromium（Playwright）；沒有 Safari、Firefox。軟體 WebGL 畫出來的**顏色**可信，**速度**不可信；真機 GPU 的流暢度、Vercel 上實際的執行結果，都沒有驗證。
+- 只被浮層蓋住一部分的文字，整個文字框仍會被量，結果可能偏嚴（只會誤報，見腳本開頭的限制）。
+
 ## 已知特性（不是 bug）
 
 - **看板寬螢幕的兩欄不是 CSS columns。**每片玻璃裡有一張絕對定位的 `<canvas>`（玻璃層），Chrome 的多欄排版遇到它會算錯平衡：所有面板擠進第一欄、第二欄留空。所以改成資料先分好（`columns.ts` 用估算的高度挑切點，兩欄盡量一樣高），CSS 只負責並排；窄螢幕時 `.sheets-col` 是 `display: contents`，面板照原本的順序接成一欄。估錯只會讓兩欄不夠平均，不會讓版面壞掉。
-- **元件庫有些顏色是寫死的 Tailwind 色，會繞過 token。**實際抓到的一個：`Tabs` 未選取那格寫死 `text-neutral-500`（`#737373`），壓在淺色底上只有 3.68:1，過不了 WCAG AA（axe 掃到）。元件庫不能改（原樣複製，見 `NOTICE.md`），而它的 class 在 `utilities` 層、我們在 `app` 層，一般宣告打不過，所以 `globals.css` 用 `!important` 蓋掉（`!important` 的層級順序反過來，越早的層越贏），選擇器用 `[data-slot='segmented-control-item'][aria-checked='false']` 而不是 Tailwind 的 class 名稱，元件庫更新時才不會悄悄失效。同一組裡的數字（`.chip-count`）也不能再用 `opacity` 淡化：75% 透明度會把 5.8:1 又拉回約 3.4:1。**新增元件庫元件後，請跑一次 axe 和 `scripts/pixel-contrast.mjs`。**
-- **tinted 玻璃（按鈕、輸入框、分頁）會把「祖先的半透明背景色」當成自己的底色。**元件庫說 tinted 是「用宿主自己的 CSS 背景色畫的玻璃」，宿主的背景是半透明的（例如 `--btn-bg` 的白色 15%）時，它會往上找有背景色的祖先來補。實際踩到的：示範提示框 `.demo-hint` 的琥珀色底，讓暗色下框裡的按鈕變成**亮金色底配近白色的字**（對比 1.5:1，亮色看起來沒事，所以肉眼檢查亮色是抓不到的）。規則：**要放控制項的容器不要用 `background-color`；色塊放在 `::before` 偽元素裡**（見 `.demo-hint::before`）。
+- **元件庫有些顏色是寫死的 Tailwind 色，會繞過 token。**實際抓到的：`Tabs` 未選取那格寫死 `text-neutral-500`（`#737373`）；確認對話框的主按鈕寫死 `bg-[#0088ff] text-white`、危險按鈕寫死 `text-[#ff383c]`；輸入框的提示字是「文字色 + 50% 不透明度」；分頁的軌道是 `bg-black/5`。它們壓在我們的底上都過不了 WCAG AA（前一個是 axe 掃到的，其餘是在真實像素上量到的）。元件庫不能改（原樣複製，見 `NOTICE.md`），而它的 class 在 `utilities` 層、我們在 `app` 層，一般宣告打不過，所以 `globals.css` 用 `!important` 蓋掉（`!important` 的層級順序反過來，越早的層越贏）。選擇器用 `[data-slot='segmented-control-item'][aria-checked='false']`、`.ui-confirm-solid`／`.ui-confirm-danger`（我們自己傳進去的 class）這類穩定的鉤子，不用 Tailwind 的 class 名稱，元件庫更新時才不會悄悄失效。同一組裡的數字（`.chip-count`）也不能再用 `opacity` 淡化，75% 透明度會讓它掉到 AA 以下。另一種同源的問題是**暗色的判斷方式對不上**：下拉清單在簡易畫面（沒有 WebGL，元件庫標成 `data-glass-off`）時的備援底色，深色版只認 `.dark` 或 `[data-theme=dark]`，而本站跟著系統（`prefers-color-scheme`），所以暗色下清單會變成一塊**白板**（字還是深色，讀得到，但跟整站不一致；是在 lite 模式的暗色量測時被標出來的）。`globals.css` 補了 `prefers-color-scheme: dark` 的版本。**新增元件庫元件後，請跑一次 axe 和 `scripts/pixel-contrast.mjs`（三種玻璃模式都要，備援外觀只有在 lite 才看得到）。**
+- **tinted 玻璃（按鈕、輸入框、分頁）會把「祖先的半透明背景色」當成自己的底色。**元件庫的 `surfaceColorOf()` 是「往上找第一個有可見背景色的祖先」，**只取它的 RGB、丟掉透明度**，再拿來和按鈕自己的底色混合。所以祖先只要有一層半透明的 `background-color`，引擎就把它當成一整片不透明的底：實際踩到兩次。(1) 示範提示框 `.demo-hint` 的琥珀色底，讓暗色下框裡的按鈕變成**亮金色底配近白色的字**（亮色看起來沒事，所以肉眼檢查亮色是抓不到的）。(2) `.list-row:hover` 的半透明白 9% 底，讓垃圾桶那一列的「還原」按鈕在暗色下、**滑鼠停在按鈕上時**變成近乎純白底配白字（量到 p10 = 1.02:1）；而且要「先移到列上、停一下、再移到按鈕上」才會發生，滑鼠直接跳到按鈕上不會（引擎取樣時列的底色還在 0.2 秒過渡的起點、幾乎是透明的），所以只會在真人操作時出現。規則：**要放控制項的容器不要用 `background-color`（含 `:hover` 的）；色塊放在 `::before` 偽元素裡**（見 `.demo-hint::before`、`.secret::before`、`.list-row::before`）。另外，面板（`Surface`）的玻璃還沒畫好時（例如在畫面外、還沒捲到），它的 CSS 霜化底也會被這樣當成按鈕的底；畫好後玻璃變透明，按鈕下次取樣就改看 `body`。
+- **量測本身也有陷阱（`scripts/pixel-contrast.mjs` 已避開）。**(1) 把文字藏起來只能動 `-webkit-text-fill-color`，**不能**用全站 `color: transparent !important`：元件庫解析顏色的做法是建一個 `<span>`、設 inline `color`、再讀 computed color，全站覆蓋會把這個探針也蓋成透明，引擎遇到還沒快取過的顏色（例如 hover 時列的半透明底）就全部解析成透明黑，按鈕被畫成黑的，量到的就不是真實畫面。(2) 在開發伺服器（`next dev`）上量，左下角那顆 Next 的浮動徽章（`<nextjs-portal>`）會蓋住文字：手機版面滿版，一量就中；它只存在於 dev，腳本量測時會隱藏它。(3) hover 要「先靠近、停一下、再進入」控制項，才重現得出真人會碰到的狀態（見上一條）。(4) **「有沒有被蓋住」要從最上層往下找第一個看得見的層**：`Switch` 用一個 `opacity: 0`、鋪滿整個 `<label>` 的隱形 `<input>` 讓點文字也能切換，只看最上面那一層，開關旁邊的字就被當成「被蓋住」而略過（實際發生過：所有 Switch 的標籤，先前每一輪都沒被量到）。(5) `pointer-events: none` 的元素（左下角釘住的「示範資料」標籤）不會出現在 `elementsFromPoint` 裡，也同樣怎麼測都像「被蓋住」；量它的時候要暫時讓它自己可以被點到。(6) 對話框裡有自己的捲動區（「新增事項」的表單區，手機要多捲 81px）：捲整個頁面捲不到，腳本會把對話框裡的捲動容器逐段捲下去各量一次。**這類「找到了、卻沒量到」的盲點，用 `--unmeasured` 找**：它把每一段沒被量到的文字連同原因列出來（`sr-only` 的螢幕閱讀器專用字、手機版收起來的 `<thead>`、桌機版隱藏的手機頂欄，這些是正常的）。
 - 元件庫在對話框「退場」的那約 0.15～0.2 秒會**吞掉點擊**（避免關閉時的幽靈點擊穿透到底下的按鈕）。真人不會這麼快，但自動化測試會；寫測試時請先等對話框離開 DOM（見 `tests/e2e/ui.mjs` 的 `settle`）。
 - 玻璃還沒畫好之前（或簡易模式），按鈕和輸入框靠 `.ui-btn-line`／`.ui-field` 的內縮外框維持可辨識度，面板靠 `.surface` 的 CSS 霜化外觀；玻璃畫好後元件庫會把背景、邊框、陰影改成透明，由畫布取代。
 - 後端：除了 CSP 放寬 `style-src`（見 [SECURITY.md](./SECURITY.md) 第 6 節）與示範模式的接縫（見 [DEMO.md](./DEMO.md)），沒有任何後端檔案、資料庫 schema、API 或權限邏輯被改動。
@@ -211,6 +249,7 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 - [ ] 用 `?glass=balanced` 和 `?glass=off` 各看一遍：版面不能跑掉，按鈕和輸入框要看得出邊界。
 - [ ] 深色模式、手機寬度（390px）、桌面寬度各看一遍，不能有橫向捲軸。
 - [ ] 閒置時沒有持續的 `requestAnimationFrame`。
+- [ ] 跑 `scripts/pixel-contrast.mjs`（`--mode=full|balanced|lite` 三種都要，亮色暗色、桌機手機都在內）。axe 只讀 DOM 裡寫的背景色，**看不到玻璃畫出來的底色**，axe 全過不代表字真的讀得清楚。
 - [ ] `npm run typecheck`、`npm test`、`npm run build`、`node tests/e2e/ui.mjs` 通過。
 
 ## 測試與預覽
@@ -221,8 +260,16 @@ npm test                                          # 單元測試（含 columns.t
 npm run build && npm start                        # http://localhost:3000
 BASE=http://localhost:3000 SETUP_TOKEN=... node tests/e2e/ui.mjs   # 真瀏覽器 + 真資料庫的端到端測試（要從空資料庫開始）
 node scripts/glass-cost.mjs --url=http://localhost:3000/ --steps='wait:1500,move:30,scroll,scroll:-2400'   # 玻璃的成本計數器（不是測試，是量測工具）
-node scripts/pixel-contrast.mjs --base=http://localhost:3000 --login=demo --password=demo-password-123 --dialogs   # 文字對比（在真實像素上量），有不達標就以 1 結束；帳號是示範模式的，見 docs/DEMO.md
+
+# 文字對比（在真實像素上量；帳號是示範模式的，見 docs/DEMO.md）。有任何文字不達標、或有頁面量測無效，就以 1 結束。
+# 三種玻璃模式各跑一遍：每一頁用 ?glass=… 釘住模式，量完會驗證 <html data-glass> 沒有被安全閥降級，被降級的那一頁不算數、會重量。
+# --hover 是桌機專用：滑鼠停在每個玻璃控制項上時引擎會重取底色（先前的「還原」按鈕白底白字就是這樣才出現的）。
+node scripts/pixel-contrast.mjs --base=http://localhost:3000 --login=demo --password=demo-password-123 --dialogs --hover --mode=full
+node scripts/pixel-contrast.mjs --base=http://localhost:3000 --login=demo --password=demo-password-123 --dialogs --hover --mode=balanced
+node scripts/pixel-contrast.mjs --base=http://localhost:3000 --login=demo --password=demo-password-123 --dialogs --hover --mode=lite
 ```
+
+`--combos=desktop/dark` 只量一種組合、`--paths=/login` 只量一頁、`--only=下拉` 只量一個疊層狀態、`--dump=資料夾` 把不達標的文字框用紅框圈在截圖上（找原因時最有用）、`--unmeasured` 列出「找到了卻沒量到」的文字和原因（新增畫面後跑一次，確認沒有字被漏掉）。完整的說明在 `scripts/pixel-contrast.mjs` 檔案開頭。**請對正式版（`npm run build && npm start`）量**：開發伺服器（`next dev`）左下角的浮動徽章會蓋住文字，量到的是它，不是我們的畫面。
 
 `tests/e2e/ui.mjs` 會檢查：頁面沒有 console 錯誤與 CSP 違規、沒有橫向捲軸、對話框焦點與 Esc、確認對話框（沒有原生 `confirm`）、簡易模式（`?glass=off`），以及三件和玻璃有關的事：
 

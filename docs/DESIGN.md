@@ -37,7 +37,7 @@
 
 ## 設計 token
 
-都在 `globals.css` 最上面的 `:root`，深色模式用 `prefers-color-scheme: dark` 覆寫同一組名稱。**顏色一律用 token，不要寫死色碼。**所有文字對比 ≥ 4.5:1（亮、暗都是，包含桌布最鮮豔的地方）。
+都在 `globals.css` 最上面的 `:root`，深色模式用 `prefers-color-scheme: dark` 覆寫同一組名稱。**顏色一律用 token，不要寫死色碼。**文字對比的目標是 WCAG AA（一般文字 4.5:1、大字 3:1），**在真實像素上量**（`scripts/pixel-contrast.mjs`，見最下面「測試與預覽」）；axe 看不到玻璃畫出來的顏色，只靠它會誤以為沒問題。調整桌布色光、面板霜化（`Surface.tsx` 的 `tint`）或任何文字 token 之後，請重跑。
 
 | 用途 | Token |
 | --- | --- |
@@ -71,7 +71,7 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 </Stage>
 ```
 
-- `kind`：`panel`（內容卡片，霜得夠重、文字讀得清楚）、`bar`（頁首、側欄，比較通透）、`tile`（小塊，折射稍弱）。頁面只說「這是什麼」，不調數字。（注意這不是 HTML 的 `role`，`role` 照常傳。）
+- `kind`：`panel`（內容卡片，霜得夠重、文字讀得清楚）、`bar`（頁首、側欄，是「窗框」，折射稍強；側欄裡有文字，所以霜化與面板差不多）、`tile`（小塊，折射稍弱）。頁面只說「這是什麼」，不調數字。（注意這不是 HTML 的 `role`，`role` 照常傳。）
 - `as`：任何標籤（`section`、`header`、`aside`、`nav`、`li`、`form`…）。
 - **`pinned`**：釘在視窗上（`position: sticky` / `fixed`）的面板**一定要傳**。它會標上 `data-glass-skip`，讓別的玻璃在拍照時略過它，其他面板才能在捲動時沿用同一張照片（原因見成本模型）。
 - `cssOnly`：永遠只用 CSS 霜化玻璃、不開 WebGL（很高、很長、或不值得的面板）。
@@ -80,7 +80,7 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 ### 控制項
 
 - **`<Button variant="primary|secondary|ghost|danger|danger-ghost" size="lg|md|sm" iconOnly block href>`**：預設 `type="button"`，表單送出的那顆自己寫 `type="submit"`。給 `href` 會變成 `next/link`。只有圖示的按鈕（`iconOnly`）一定要加 `aria-label`。全部都是 tinted 玻璃。
-- **`<Tabs value onValueChange options>`**：篩選、類別選擇。選到的那格由一片玻璃鏡片滑過去；是 `radiogroup`，方向鍵可用。
+- **`<Tabs value onValueChange options>`**：篩選、類別選擇。選到的那格由一片玻璃鏡片滑過去；是 `radiogroup`，方向鍵可用。未選取那幾格的字色是 `globals.css` 蓋掉的（見下方「已知特性」）。
 - **`<TextInput value onValueChange start end clearable>`**、**`<TextArea value onValueChange rows>`**：注意是 `onValueChange(value)`，不是 `onChange(event)`。多行輸入是同一種玻璃，內側光影已經調過（元件庫預設的光影是為 40–64px 高的膠囊調的，套在高的方塊上整個上半部會變成一片髒灰）。
 - **`<Select label value onValueChange options>`**：元件庫的 `GlassSelect`。
 - **`<PlainInput>`**：外觀相同的純 CSS 輸入框，給「一頁有幾十格」的表格用（例如課表管理的 10 節）。
@@ -194,6 +194,8 @@ import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, 
 ## 已知特性（不是 bug）
 
 - **看板寬螢幕的兩欄不是 CSS columns。**每片玻璃裡有一張絕對定位的 `<canvas>`（玻璃層），Chrome 的多欄排版遇到它會算錯平衡：所有面板擠進第一欄、第二欄留空。所以改成資料先分好（`columns.ts` 用估算的高度挑切點，兩欄盡量一樣高），CSS 只負責並排；窄螢幕時 `.sheets-col` 是 `display: contents`，面板照原本的順序接成一欄。估錯只會讓兩欄不夠平均，不會讓版面壞掉。
+- **元件庫有些顏色是寫死的 Tailwind 色，會繞過 token。**實際抓到的一個：`Tabs` 未選取那格寫死 `text-neutral-500`（`#737373`），壓在淺色底上只有 3.68:1，過不了 WCAG AA（axe 掃到）。元件庫不能改（原樣複製，見 `NOTICE.md`），而它的 class 在 `utilities` 層、我們在 `app` 層，一般宣告打不過，所以 `globals.css` 用 `!important` 蓋掉（`!important` 的層級順序反過來，越早的層越贏），選擇器用 `[data-slot='segmented-control-item'][aria-checked='false']` 而不是 Tailwind 的 class 名稱，元件庫更新時才不會悄悄失效。同一組裡的數字（`.chip-count`）也不能再用 `opacity` 淡化：75% 透明度會把 5.8:1 又拉回約 3.4:1。**新增元件庫元件後，請跑一次 axe 和 `scripts/pixel-contrast.mjs`。**
+- **tinted 玻璃（按鈕、輸入框、分頁）會把「祖先的半透明背景色」當成自己的底色。**元件庫說 tinted 是「用宿主自己的 CSS 背景色畫的玻璃」，宿主的背景是半透明的（例如 `--btn-bg` 的白色 15%）時，它會往上找有背景色的祖先來補。實際踩到的：示範提示框 `.demo-hint` 的琥珀色底，讓暗色下框裡的按鈕變成**亮金色底配近白色的字**（對比 1.5:1，亮色看起來沒事，所以肉眼檢查亮色是抓不到的）。規則：**要放控制項的容器不要用 `background-color`；色塊放在 `::before` 偽元素裡**（見 `.demo-hint::before`）。
 - 元件庫在對話框「退場」的那約 0.15～0.2 秒會**吞掉點擊**（避免關閉時的幽靈點擊穿透到底下的按鈕）。真人不會這麼快，但自動化測試會；寫測試時請先等對話框離開 DOM（見 `tests/e2e/ui.mjs` 的 `settle`）。
 - 玻璃還沒畫好之前（或簡易模式），按鈕和輸入框靠 `.ui-btn-line`／`.ui-field` 的內縮外框維持可辨識度，面板靠 `.surface` 的 CSS 霜化外觀；玻璃畫好後元件庫會把背景、邊框、陰影改成透明，由畫布取代。
 - 後端：除了 CSP 放寬 `style-src`（見 [SECURITY.md](./SECURITY.md) 第 6 節）與示範模式的接縫（見 [DEMO.md](./DEMO.md)），沒有任何後端檔案、資料庫 schema、API 或權限邏輯被改動。
@@ -219,6 +221,7 @@ npm test                                          # 單元測試（含 columns.t
 npm run build && npm start                        # http://localhost:3000
 BASE=http://localhost:3000 SETUP_TOKEN=... node tests/e2e/ui.mjs   # 真瀏覽器 + 真資料庫的端到端測試（要從空資料庫開始）
 node scripts/glass-cost.mjs --url=http://localhost:3000/ --steps='wait:1500,move:30,scroll,scroll:-2400'   # 玻璃的成本計數器（不是測試，是量測工具）
+node scripts/pixel-contrast.mjs --base=http://localhost:3000 --login=demo --password=demo-password-123 --dialogs   # 文字對比（在真實像素上量），有不達標就以 1 結束；帳號是示範模式的，見 docs/DEMO.md
 ```
 
 `tests/e2e/ui.mjs` 會檢查：頁面沒有 console 錯誤與 CSP 違規、沒有橫向捲軸、對話框焦點與 Esc、確認對話框（沒有原生 `confirm`）、簡易模式（`?glass=off`），以及三件和玻璃有關的事：

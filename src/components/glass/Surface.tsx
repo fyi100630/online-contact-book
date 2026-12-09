@@ -49,12 +49,14 @@ const BASE: GlassOptics = {
 const DARK_LINE = { borderColor: '#ffffff', borderAlpha: 0.38, outlineColor: '#000000', outlineAlpha: 0.2 };
 
 const LOOKS: Record<SurfaceRole, Look> = {
-  // 內容面板：霜得夠重，文字讀得清楚；邊緣仍然折射得出桌布的顏色
-  panel: { tint: 0.42, blur: 9, optics: { ...BASE }, dark: { tint: 0.5, tintColor: '#161c3a' } },
-  // 頁首、側欄：比較通透（面積小，是「窗框」）
-  bar: { tint: 0.34, blur: 7, optics: { ...BASE, refraction: 2.4, bendDepth: 0.55 }, dark: { tint: 0.46, tintColor: '#161c3a' } },
+  // 內容面板：霜得夠重，文字讀得清楚；邊緣仍然折射得出桌布的顏色。
+  // 霜化程度（tint）不是憑感覺：面板底下的亮度下限決定文字 token 有沒有餘裕，每一個文字框的對比用
+  // scripts/pixel-contrast.mjs 在真實像素上量（axe 看不到玻璃畫出來的顏色）。調它之前請先跑一遍。
+  panel: { tint: 0.56, blur: 9, optics: { ...BASE }, dark: { tint: 0.66, tintColor: '#161c3a' } },
+  // 頁首、側欄：面積小，是「窗框」，折射稍強；但側欄裡有文字，霜化與面板差不多
+  bar: { tint: 0.54, blur: 7, optics: { ...BASE, refraction: 2.4, bendDepth: 0.55 }, dark: { tint: 0.62, tintColor: '#161c3a' } },
   // 小塊（統計數字、日期方塊）：折射稍弱，避免小面積被扭得太厲害
-  tile: { tint: 0.4, blur: 8, optics: { ...BASE, refraction: 1.8, bendDepth: 0.45, dispersion: 0.4 }, dark: { tint: 0.48, tintColor: '#161c3a' } },
+  tile: { tint: 0.54, blur: 8, optics: { ...BASE, refraction: 1.8, bendDepth: 0.45, dispersion: 0.4 }, dark: { tint: 0.64, tintColor: '#161c3a' } },
 };
 
 type SurfaceProps = {

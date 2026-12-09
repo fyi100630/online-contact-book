@@ -6,7 +6,7 @@
    - 控制項（按鈕、分頁、輸入框、下拉）：元件庫的玻璃元件，tinted（吃自己的底色，不拍背景，打字與捲動零成本）。
    - 徽章（.chip）：CSS 珠子。玻璃徽章會一直流動，放十個就是十個一直在耗電的小引擎。
    - 原子筆藍：可以按的東西、選取狀態；朱紅：只用在「快到期」。顏色只代表意義，不做裝飾。
-   所有文字對比 ≥ 4.5:1（亮、暗模式都是，包含在桌布最鮮豔的地方）。
+   文字對比的目標是 WCAG AA（4.5:1），用 scripts/pixel-contrast.mjs 在真實像素上量（axe 看不到玻璃畫出來的顏色）；改桌布、面板霜化或文字 token 後請重跑。
    玻璃引擎跑不順時 src/components/glass/boot.ts 會一階一階退：完整玻璃 → 大面板改 CSS 霜化 → 全站純 CSS。
    ===================================================================== */
 /* ---------------------------------------------------------------------
@@ -39,27 +39,31 @@
   --bg-2: rgb(24 34 64 / 0.07);
   --surface-solid: #ffffff;
   --ink: #121726;
-  --ink-2: #333c4d;
-  --ink-3: #4b556a;
+  --ink-2: #2f384a;
+  --ink-3: #434c60;
   --line: rgb(24 34 64 / 0.11);
   --line-2: rgb(24 34 64 / 0.22);
-  --primary: #1b49b3;
+  --primary: #1a43a6;
   --primary-ink: #ffffff;
-  --primary-soft: rgb(27 73 179 / 0.13);
-  --red: #a3201a;
-  --red-soft: rgb(163 32 26 / 0.12);
-  --danger: #a3201a;
+  --primary-soft: rgb(26 67 166 / 0.13);
+  --red: #962019;
+  --red-soft: rgb(150 32 25 / 0.12);
+  --danger: #962019;
   --danger-ink: #ffffff;
-  --danger-soft: rgb(163 32 26 / 0.13);
-  --warn: #764a00;
+  --danger-soft: rgb(150 32 25 / 0.13);
+  --warn: #6b4300;
   /* 暖琥珀（不是棕色的半透明）：疊在玻璃上才不會變成一塊混濁的橄欖色 */
   --warn-soft: rgb(255 183 64 / 0.27);
-  --ok: #14528c;
-  --ok-soft: rgb(20 82 140 / 0.13);
+  --ok: #124a7f;
+  --ok-soft: rgb(18 74 127 / 0.13);
   --field-bg: rgb(255 255 255 / 0.78);
   --btn-bg: rgb(255 255 255 / 0.8);
   --ghost-bg: rgb(255 255 255 / 0.6);
   --track: rgb(24 34 64 / 0.08);
+  /* 直接坐在桌布上的分頁軌道（看板的篩選列）：不透明的霜面，字才不會壓在最鮮豔的光球上 */
+  --tabs-track: rgb(222 230 246 / 0.84);
+  --tabs-edge: rgb(255 255 255 / 0.75);
+  --sel-ink: var(--primary);
   --lens: #ffffff;
   --cat: var(--ink-2);
   /* 玻璃面板的 CSS 備援外觀（第一次繪製前、balanced / lite）與陰影 */
@@ -85,12 +89,12 @@
     --c-amber: 188 128 40; --c-amber-2: 196 84 70;
     --c-lilac: 112 76 208; --c-lilac-2: 60 98 206;
     --c-teal: 26 138 158; --c-teal-2: 52 90 200;
-    --orb-a: 0.8; --orb-b: 0.46;
+    --orb-a: 0.66; --orb-b: 0.4;
     --bg-2: rgb(255 255 255 / 0.09);
     --surface-solid: #181d36;
     --ink: #eef1fa;
-    --ink-2: #cdd2e2;
-    --ink-3: #aab1c6;
+    --ink-2: #d3d8e8;
+    --ink-3: #b3bacd;
     --line: rgb(255 255 255 / 0.12);
     --line-2: rgb(255 255 255 / 0.22);
     --primary: #a9c3ff;
@@ -109,6 +113,9 @@
     --btn-bg: rgb(255 255 255 / 0.15);
     --ghost-bg: rgb(255 255 255 / 0.09);
     --track: rgb(255 255 255 / 0.09);
+    --tabs-track: rgb(18 24 50 / 0.8);
+    --tabs-edge: rgb(255 255 255 / 0.12);
+    --sel-ink: var(--ink);
     --lens: rgb(255 255 255 / 0.22);
     --glass-tint: #161c3a;
     --glass-edge: rgb(255 255 255 / 0.2);
@@ -345,8 +352,8 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 .day-has { font-size: 11px; font-weight: 700; color: var(--ink-3); min-height: 15px; line-height: 15px; font-variant-numeric: tabular-nums; }
 .day.is-weekend .day-num { color: var(--ink-3); }
 .day.is-today .day-num { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
-.day[aria-checked='true'] .day-num { color: var(--primary); box-shadow: none; }
-.day[aria-checked='true'] .day-wd { color: var(--primary); }
+.day[aria-checked='true'] .day-num { color: var(--sel-ink); box-shadow: none; }
+.day[aria-checked='true'] .day-wd { color: var(--sel-ink); }
 
 .notice { padding: 18px 20px; display: flex; gap: 14px; align-items: flex-start; }
 .notice-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 13px; color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 1px 0 var(--glass-hi); }
@@ -361,7 +368,19 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 /* 篩選：一排可以橫向滑動的分頁（玻璃鏡片滑過去） */
 .filters { display: flex; margin: 0 -12px; padding: 2px 12px; overflow-x: auto; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
-.chip-count { font-size: 12px; opacity: 0.75; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.chip-count { font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+/* 「未選取」的分頁文字：元件庫（liquid-glass/glass-tabs.tsx，不能改）寫死 text-neutral-500（#737373），
+   壓在我們的淺色底上只有 3.68:1，過不了 WCAG AA 的 4.5:1（axe 掃到的）。
+   元件庫的 class 在 utilities 層、我們在 app 層，一般宣告打不過它，所以用 !important
+   （!important 的層級順序是反過來的：越早的層越贏）。選取的那一格本來就是深色字，不用動。
+   數字（.chip-count）也不能再用 opacity 稀釋：75% 透明度會把 --ink-3 的 5.8:1 又拉回約 3.4:1。 */
+.ui-tabs [data-slot='segmented-control-item'][aria-checked='false'] { color: var(--ink-3) !important; }
+.ui-tabs [data-slot='segmented-control-item'][aria-checked='false']:hover { color: var(--ink) !important; }
+/* 分頁的軌道：元件庫給的是 bg-black/5（utilities 層）。看板的篩選列直接坐在桌布上，字會壓在最鮮豔的綠／藍光球上（手機亮色量到 3.2:1），
+   所以換成不透明的霜面。軌道不是玻璃畫的（只有鏡片是），宿主也不會被標 data-glass-ready，所以不怕被「畫好就透明」那條蓋掉。 */
+.ui-tabs { background: var(--tabs-track) !important; box-shadow: inset 0 0 0 1px var(--tabs-edge); }
+/* 輸入框的提示字：元件庫用「文字色 + 50% 不透明度」，壓在玻璃上只有約 3.3:1。改成 --ink-3、不淡化。 */
+.ui-field input::placeholder { color: var(--ink-3) !important; opacity: 1 !important; }
 
 /* 每個類別是一張玻璃面板：左邊科目欄，中間內容，右邊什麼時候交 */
 .sheets { display: flex; flex-direction: column; gap: 16px; }
@@ -443,7 +462,10 @@ html[data-glass='lite'] .surface { -webkit-backdrop-filter: none; backdrop-filte
 body:has([role='dialog'][data-open], [role='alertdialog'][data-open], .sidebar.is-open) .demo-pill { opacity: 0; }
 @media (min-width: 861px) { body:has(.shell) .demo-pill { left: calc(252px + 36px); } }
 /* 登入頁：點一下帶入示範帳號 */
-.demo-hint { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; background: var(--warn-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); }
+/* 琥珀色底放在 ::before，不放在 .demo-hint 本身：tinted 玻璃（裡面的按鈕）會把「祖先的半透明背景色」當成自己的底色，
+   暗色下就變成亮金色底配白字（量到 1.5:1）。祖先沒有 background-color，按鈕才會用自己的 --btn-bg。 */
+.demo-hint { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); }
+.demo-hint::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--warn-soft); pointer-events: none; }
 .demo-hint-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--warn); }
 .demo-hint-sub { margin: 0; font-size: 13px; color: var(--ink-2); }
 .demo-hint-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -499,7 +521,9 @@ button.nav-link { border: 0; background: none; width: 100%; text-align: left; }
 .table tr:last-child td { border-bottom: 0; }
 .table tr.is-off td { color: var(--ink-3); }
 
-.secret { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* 一次性密碼那塊：裡面有玻璃按鈕（複製），所以底色放在 ::before（原因見 .demo-hint） */
+.secret { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.secret::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--bg-2); pointer-events: none; }
 .secret code { flex: 1; font-family: var(--mono); font-size: 20px; font-weight: 800; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 
 .feed { display: flex; flex-direction: column; padding: 4px 0; }

@@ -5,7 +5,7 @@ import { api, errorText } from '@/lib/client/api';
 import { WEEKDAYS } from '@/lib/shared/dates';
 import { TIMETABLE_CELL_MAX, type InstallStats, type Timetable, type TimetableData } from '@/lib/shared/types';
 import { WeekTable } from '../board/Timetable';
-import { Button, Empty, formatDateTime, PlainInput, Spinner, Tabs, useToast } from '../ui';
+import { Button, Empty, formatDateTime, PageHead, PlainInput, Spinner, Surface, Tabs, useToast } from '../ui';
 
 const COMMON_SUBJECTS = [
   '國語文', '英語文', '數學', '物理', '化學', '生物', '地科', '歷史', '地理', '公民',
@@ -28,8 +28,8 @@ export function TimetablePage({ initial }: { initial: TimetableData | null }) {
   if (!draft || !saved) {
     return (
       <>
-        <div className="page-head"><h1 className="page-title">課表</h1></div>
-        <div className="alert alert-warn">資料庫還沒有課表。請到 Supabase 執行 db/migrations/001_timetable_installations.sql。</div>
+        <PageHead title="課表" />
+        <Surface kind="tile" className="alert alert-warn">資料庫還沒有課表。請到 Supabase 執行 db/migrations/001_timetable_installations.sql。</Surface>
       </>
     );
   }
@@ -55,13 +55,8 @@ export function TimetablePage({ initial }: { initial: TimetableData | null }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">課表</h1>
-          <p className="page-sub">聯絡簿首頁和 App 會顯示當天的課。空白＝那一節沒有課。</p>
-        </div>
-      </div>
-      <form className="card section-card stack-lg" onSubmit={save}>
+      <PageHead title="課表" sub="聯絡簿首頁和 App 會顯示當天的課。空白＝那一節沒有課。" />
+      <Surface as="form" className="section-card stack-lg" onSubmit={save}>
         <div>
           <Tabs
             aria-label="選擇星期"
@@ -89,11 +84,11 @@ export function TimetablePage({ initial }: { initial: TimetableData | null }) {
           {dirty && <Button variant="ghost" onClick={() => setDraft(saved.schedule)}>復原</Button>}
           <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? '儲存中…' : '儲存'}</Button>
         </div>
-      </form>
-      <div className="card section-card stack-lg gap-top">
+      </Surface>
+      <Surface as="section" className="section-card">
         <h2 className="section-title">整週預覽</h2>
         <WeekTable timetable={draft} highlight={day + 1} />
-      </div>
+      </Surface>
     </>
   );
 }
@@ -120,48 +115,41 @@ export function InstallStatsPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">App 安裝統計</h1>
-          <p className="page-sub">Android App 每次開啟會回報一組隨機的安裝 ID 和版本號，不包含任何個人資料。</p>
-        </div>
-      </div>
+      <PageHead title="App 安裝統計" sub="Android App 每次開啟會回報一組隨機的安裝 ID 和版本號，不包含任何個人資料。" />
       {!stats ? (
-        <div className="card">{failed ? <Empty title="讀取失敗" /> : <div className="empty"><Spinner /></div>}</div>
+        <Surface>{failed ? <Empty title="讀取失敗" /> : <div className="empty"><Spinner /></div>}</Surface>
       ) : (
         <>
           <div className="stat-grid">
-            <div className="card stat">
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{stats.total}</div>
               <div className="stat-label">安裝過的裝置</div>
-            </div>
-            <div className="card stat">
+            </Surface>
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{stats.active30d}</div>
               <div className="stat-label">30 天內有開過</div>
-            </div>
+            </Surface>
           </div>
-          <div className="card gap-top">
+          <Surface className="table-wrap">
             {stats.versions.length === 0 ? (
               <Empty title="還沒有任何 App 回報" />
             ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr><th>版本</th><th>裝置數</th><th>30 天內有開過</th></tr>
-                  </thead>
-                  <tbody>
-                    {stats.versions.map((v) => (
-                      <tr key={v.version}>
-                        <td>v{v.version}</td>
-                        <td>{v.total}</td>
-                        <td>{v.active30d}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <table className="table">
+                <thead>
+                  <tr><th>版本</th><th>裝置數</th><th>30 天內有開過</th></tr>
+                </thead>
+                <tbody>
+                  {stats.versions.map((v) => (
+                    <tr key={v.version}>
+                      <td>v{v.version}</td>
+                      <td>{v.total}</td>
+                      <td>{v.active30d}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </div>
+          </Surface>
         </>
       )}
     </>

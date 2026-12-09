@@ -122,7 +122,7 @@ await step('install stats, timetable and announcement pages render seeded data',
   await page.goto(BASE + '/manage/timetable');
   await page.getByRole('heading', { name: '課表' }).waitFor();
   await page.goto(BASE + '/manage/announcement');
-  need((await page.locator('textarea').inputValue()).includes('段考週請早點休息'), 'announcement not seeded');
+  need((await page.getByLabel('公告內容').inputValue()).includes('段考週請早點休息'), 'announcement not seeded');
 });
 
 await step('editor (幹部與小老師) signs in from the hint and has no account/security pages', async () => {

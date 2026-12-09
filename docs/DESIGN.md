@@ -2,164 +2,229 @@
 
 ## 一句話
 
-整個網站（公開聯絡簿、登入、後台）共用同一套液態玻璃設計語言。**頁面只 import `@/components/ui`，不直接用 `liquid-glass/` 裡的元件**；要換外觀，改一個地方，全站一起變。
+整個網站（公開聯絡簿、登入、後台）是一整片液態玻璃：背景是一張會發光的「桌布」，上面的**面板、按鈕、分頁、輸入框、下拉、對話框、通知**全是真的玻璃——折射、霜化、邊緣高光、按下去會鼓起來。**頁面只 import `@/components/ui`，不直接用 `liquid-glass/` 裡的元件**；要換外觀，改一個地方，全站一起變。
 
-玻璃效果來自 [Liquid Glass UI](https://liquidglass.onemorethink.dev)（MIT）。它在瀏覽器裡用 WebGL2 即時折射背景，所以**比一般 CSS 元件貴**。這份文件的重點不是「怎麼讓它好看」（元件庫已經做完了），而是「怎麼讓它在手機上也不卡」。
+玻璃效果來自 [Liquid Glass UI](https://liquidglass.onemorethink.dev)（MIT）。它在瀏覽器裡用 WebGL2 即時折射背景，所以**比一般 CSS 元件貴**。這份文件講兩件事：**怎麼用**（元件與規則），以及**為什麼這樣用就不會卡**（成本模型與實測）。
+
+> 這是整個 UI 重構後的版本。上一版用「玻璃預算」（每個畫面最多約 10 片）硬壓數量，結果大部分地方只是 CSS 做的霜面、不是真的液態玻璃。這一版反過來：先弄清楚引擎**到底在哪些情況下貴**，再把版面設計成「放很多片也不貴」。預算那套規則作廢，改成下面的「成本模型」。
 
 ## 檔案地圖
 
 | 路徑 | 做什麼 |
 | --- | --- |
-| `src/components/liquid-glass/` | 第三方玻璃元件，37 個檔案。**不要改**（見資料夾內的 `NOTICE.md`） |
-| `src/components/ui.tsx` | 專案自己的包裝層：`Button`、`Tabs`、`TextInput`、`PlainInput`、`Dialog`、`useToast`、`useConfirm`、`Field`、`Spinner`、`Empty` |
-| `src/components/glass/boot.ts` | 效能安全閥：偵測到弱機器、或使用中跑不順，就退回簡易畫面 |
-| `src/app/globals.css` | 設計 token（顏色、圓角、陰影）、背景、玻璃還沒畫好時的 CSS 外觀 |
-| `postcss.config.mjs` | Tailwind v4（玻璃元件內部用它；專案自己的樣式仍是 `globals.css`） |
+| `src/components/liquid-glass/` | 第三方玻璃元件，38 個檔案，**逐字複製，不要改**（見資料夾內的 `NOTICE.md`）。要調外觀用 props、`className`，或在外面包一層 |
+| `src/components/ui.tsx` | 專案自己的包裝層，頁面只從這裡拿東西：`Button`、`Tabs`、`TextInput`、`TextArea`、`Select`、`Dialog`、`useConfirm`、`useToast`、`Field`、`Chip`、`Switch`、`Stage`、`Surface`… |
+| `src/components/glass/Stage.tsx` | 桌布：每頁最外層的 `<Stage>`，裡面是 12 顆發光的 `<i>`（玻璃折射的就是它們） |
+| `src/components/glass/Surface.tsx` | 面板：清透玻璃，有三種角色 `panel`／`bar`／`tile` |
+| `src/components/glass/boot.ts` | 效能安全閥：偵測到弱機器、或使用中跑不順，就一階一階退到簡單的畫面 |
+| `src/lib/shared/columns.ts` | 看板寬螢幕時的兩欄分法（為什麼不用 CSS columns，見「已知特性」） |
+| `src/app/globals.css` | 設計 token、桌布、面板的 CSS 備援外觀、各頁版面 |
+| `postcss.config.mjs` | Tailwind v4（玻璃元件內部用它；專案自己的樣式是 `globals.css`） |
+| `tests/e2e/ui.mjs` | 端到端測試，包含「每一頁都是真玻璃、成本在上限內、閒置時不耗電」 |
+
+## 玻璃怎麼分工
+
+| 東西 | 用什麼 | 玻璃種類 | 為什麼 |
+| --- | --- | --- | --- |
+| 桌布 | `<Stage>` | 不是玻璃，是玻璃折射的東西 | 放在文件流裡、跟頁面一起捲、沒有動畫、沒有 filter、不是 fixed 背景 |
+| 頁首、側欄、卡片、表格外框、提示、統計方塊 | `<Surface>` | **清透**玻璃（折射桌布） | 面積大、數量多，但跟著頁面一起捲，所以便宜（見成本模型） |
+| 按鈕、分頁、輸入框、多行輸入 | `Button`／`Tabs`／`TextInput`／`TextArea` | **tinted** 玻璃（吃自己的底色，不拍背景） | 面積小，打字、捲動、重畫都幾乎免費 |
+| 下拉選單 | `Select`（元件庫 `GlassSelect`） | 清透，選單是從按鈕「長出來」的一整塊液態玻璃 | 元件庫的招牌動畫 |
+| 對話框、確認框 | `Dialog`／`useConfirm`（元件庫 `GlassDialog`） | 清透，折射背後的整個頁面 | 一次只會有一個 |
+| 通知 | `useToast`（元件庫 `GlassToaster`） | 清透 | |
+| 週曆、篩選分頁 | `Tabs`、`SegmentedControl` + `GlassLens` | 選到的那格由一片玻璃鏡片滑過去 | 同一時間只有一片鏡片在動 |
+| 徽章、開關 | `Chip`、`Switch` | **不是玻璃**，是 CSS | 元件庫的 `GlassBadge` 會一直流動：放十個就是十個一直在耗電的小引擎 |
 
 ## 設計 token
 
-都在 `globals.css` 最上面的 `:root`，深色模式用 `prefers-color-scheme: dark` 覆寫同一組名稱。**顏色一律用 token，不要寫死色碼。**
+都在 `globals.css` 最上面的 `:root`，深色模式用 `prefers-color-scheme: dark` 覆寫同一組名稱。**顏色一律用 token，不要寫死色碼。**所有文字對比 ≥ 4.5:1（亮、暗都是，包含桌布最鮮豔的地方）。
 
 | 用途 | Token |
 | --- | --- |
 | 文字 | `--ink`（主）、`--ink-2`、`--ink-3`（輔助） |
-| 底色與面板 | `--bg`、`--surface`、`--surface-2`、`--surface-solid`、`--header-bg` |
-| 線與邊 | `--line`、`--line-2`、`--edge`（面板頂端的高光） |
+| 底色 | `--bg`、`--stage-base`、`--surface-solid` |
+| 桌布的色光 | `--c-blue`／`--c-pink`／`--c-mint`／`--c-amber`／`--c-lilac`／`--c-teal`（各有 `-2` 副色，以「R G B」三個數字寫，才能在 `rgb(… / alpha)` 裡調透明度）、`--orb-a`、`--orb-b` |
+| 線與邊 | `--line`、`--line-2` |
 | 主色／危險／提醒／正常 | `--primary`、`--danger`（`--red`）、`--warn`、`--ok`，各有 `-soft` 淡底版 |
-| 玻璃的底色 | `--btn-bg`（次要按鈕）、`--ghost-bg`（幽靈按鈕）、`--field-bg`（輸入框）、`--lens`（分頁滑塊） |
-| 圓角、陰影 | `--radius-sm` 10px、`--radius` 16px、`--radius-lg` 22px；`--shadow-card`、`--shadow-lg` |
+| 玻璃的底色 | `--btn-bg`（次要按鈕）、`--ghost-bg`（幽靈按鈕）、`--field-bg`（輸入框）、`--lens`（分頁鏡片）、`--track`（分頁軌道） |
+| 面板的 CSS 備援外觀 | `--glass-tint`、`--glass-edge`、`--glass-hi`、`--shadow-surface` |
+
+顏色只代表意義，不做裝飾：**原子筆藍**＝可以按的東西、選取狀態；**朱紅**＝只用在「快到期」與危險操作。
 
 ## 元件怎麼用
 
 ```tsx
-import { Button, Tabs, TextInput, Dialog, Field, useToast, useConfirm } from '@/components/ui';
+import { Button, Tabs, TextInput, TextArea, Select, Dialog, Field, Chip, Stage, Surface, useToast, useConfirm } from '@/components/ui';
 ```
 
-- **`<Button variant="primary|secondary|ghost|danger|danger-ghost|glass" size="md|sm" iconOnly block href>`**
-  - 預設 `type="button"`；表單送出的那顆要自己寫 `type="submit"`。
-  - 給 `href` 會變成 `next/link` 連結。只有圖示的按鈕（`iconOnly`）一定要加 `aria-label`。
-  - `glass` 是「清透玻璃」，會折射背景，**每個畫面最多 2～3 顆**，只給主視覺用。其他一律是 tinted（吃自己的底色，不折射）。
-  - **`flat`：純 CSS 的扁平按鈕，不是玻璃表面。列表、表格裡「每一列都有」的操作一律用它**（外觀、尺寸、行為相同，只少了按下去的液態動畫）。原因見下面的「玻璃預算」。
-- **`<Tabs value onValueChange options>`**：篩選、類別選擇。選到的那格由一片玻璃鏡片滑過去；是 `radiogroup`，鍵盤方向鍵可用。
-- **`<TextInput value onValueChange start end clearable>`**：輸入框。注意是 `onValueChange(value)`，不是 `onChange(event)`。
-- **`<PlainInput value onValueChange>`**：同樣外觀的純 CSS 輸入框，給「一頁有很多格」的表格用（例如課表管理的 10 節）。
-- **`<Dialog open onClose title variant="dialog|drawer">`**：霜化面板對話框，焦點管理、Esc、點外面關閉、頁面鎖定都由元件庫的 headless 層處理。**面板本身是純 CSS（`.pane`，`backdrop-filter`），不是 WebGL**（理由見下面）。表單請用 `dialog-form` / `dialog-fields` / `dialog-actions` 三個 class，欄位多的時候欄位區會自己捲動、按鈕列固定在底下。
+### 版面：`Stage` 與 `Surface`
+
+每一頁最外層一個 `<Stage>`，裡面放 `<Surface>`。
+
+```tsx
+<Stage>
+  <Surface as="header" kind="bar" pinned className="top">…</Surface>   {/* 釘在視窗上的頁首 */}
+  <main>
+    <Surface as="section" aria-labelledby="t">…</Surface>              {/* 內容面板（預設 kind="panel"） */}
+    <Surface kind="tile">…</Surface>                                    {/* 小塊：統計數字、提示 */}
+  </main>
+</Stage>
+```
+
+- `kind`：`panel`（內容卡片，霜得夠重、文字讀得清楚）、`bar`（頁首、側欄，比較通透）、`tile`（小塊，折射稍弱）。頁面只說「這是什麼」，不調數字。（注意這不是 HTML 的 `role`，`role` 照常傳。）
+- `as`：任何標籤（`section`、`header`、`aside`、`nav`、`li`、`form`…）。
+- **`pinned`**：釘在視窗上（`position: sticky` / `fixed`）的面板**一定要傳**。它會標上 `data-glass-skip`，讓別的玻璃在拍照時略過它，其他面板才能在捲動時沿用同一張照片（原因見成本模型）。
+- `cssOnly`：永遠只用 CSS 霜化玻璃、不開 WebGL（很高、很長、或不值得的面板）。
+- 陰影、圓角、CSS 備援外觀全走 `globals.css` 的 `.surface*`，亮暗一起換。
+
+### 控制項
+
+- **`<Button variant="primary|secondary|ghost|danger|danger-ghost" size="lg|md|sm" iconOnly block href>`**：預設 `type="button"`，表單送出的那顆自己寫 `type="submit"`。給 `href` 會變成 `next/link`。只有圖示的按鈕（`iconOnly`）一定要加 `aria-label`。全部都是 tinted 玻璃。
+- **`<Tabs value onValueChange options>`**：篩選、類別選擇。選到的那格由一片玻璃鏡片滑過去；是 `radiogroup`，方向鍵可用。
+- **`<TextInput value onValueChange start end clearable>`**、**`<TextArea value onValueChange rows>`**：注意是 `onValueChange(value)`，不是 `onChange(event)`。多行輸入是同一種玻璃，內側光影已經調過（元件庫預設的光影是為 40–64px 高的膠囊調的，套在高的方塊上整個上半部會變成一片髒灰）。
+- **`<Select label value onValueChange options>`**：元件庫的 `GlassSelect`。
+- **`<PlainInput>`**：外觀相同的純 CSS 輸入框，給「一頁有幾十格」的表格用（例如課表管理的 10 節）。
+- **`<Chip tone>`**、**`<Switch>`**：CSS，不是玻璃。
+
+### 對話框、確認、通知
+
+- **`<Dialog open onClose title variant="dialog|drawer">`**：元件庫的 `GlassDialog`。焦點管理、Esc、點外面關閉、頁面鎖定都由 headless 層處理。表單請用 `dialog-form`／`dialog-fields`／`dialog-actions` 三個 class，欄位多的時候欄位區會自己捲動、按鈕列固定在底下。
+  - **表單的第一個欄位寫 `data-autofocus=""`**（不是 React 的 `autoFocus`）。元件庫的對話框找的是 `[autofocus], [data-autofocus]`，React 的 `autoFocus` 不會在 DOM 上留下這個屬性，焦點就會落在標題列的關閉鈕。
 - **`useConfirm()`**：取代瀏覽器內建 `confirm()`。`await confirm({ title: '把這筆移到垃圾桶？', confirm: '移到垃圾桶', destructive: true })`，回傳 `boolean`。標題用問句講「會發生什麼事」，確認鍵用動詞。
 - **`useToast()`**：`toast('已儲存')`、`toast(msg, 'error')`、`toast(msg, 'info')`。
 
 專案裡**不要再出現**瀏覽器內建的 `alert()` / `confirm()` / `prompt()`；`tests/e2e/ui.mjs` 會在它們出現時直接判失敗。
 
-## 玻璃預算（最重要的一節）
+## 成本模型：為什麼放很多片玻璃也不卡
 
-玻璃引擎只有**一個**共用的 WebGL2 context，每個玻璃元素在需要重畫時，向它借一次畫布，畫完再把結果複製到自己的 2D 畫布（瀏覽器的 `drawImage`）。重畫的成本跟「**同時看得到幾片、有多大、要折射多少背景**」成正比。
+引擎只有**一個**共用的 WebGL2 context。每片玻璃需要畫的時候，向它借一次畫布，畫完把結果複製到自己的 2D 畫布。畫面靜止時**什麼都不排程**（沒有 `requestAnimationFrame`）。
 
-更要緊的是**失效（invalidate）**：引擎在 `<html>` 的 `class`／`style` 屬性改變（對話框開啟時鎖捲動就會改）、換深淺色、視窗 resize 時，會把**所有**玻璃表面標成「髒的」，每一片接著各跑約 25 幀的收斂動畫才停。量測（使用者管理頁，39 個表面）：開一次確認框 = **968 次重畫**。所以成本公式是：
+貴的不是「有幾片」，而是「**有幾片需要重新拍背景**」。清透玻璃折射的是「它背後的頁面」，所以它要先拍一張背景照片（走一遍 DOM、畫到 2D 畫布、上傳成貼圖、再算一次霜化）。這件事才是成本，而它在下面幾種情況會發生：
 
-> **每次失效的成本 ≈ 可見玻璃表面數 × 25 幀**
+| 什麼時候重拍 | 怎麼避免 |
+| --- | --- |
+| 頁面捲動，但背後的東西**不是整塊一起動** | 讓背後的東西整塊一起動：桌布是**文件流裡的 `<i>`**，不是 fixed 背景；頁面上沒有持續的 CSS `animation`（進場動畫用 `transition` + `@starting-style`，結束後引擎看不到任何 `animation-name`）；不要在內容上寫行內 `transform`／`translate` |
+| 捲動時有「釘在視窗上」的東西壓在玻璃上 | 置頂的玻璃（頁首、桌機側欄）一律傳 `pinned`；而且要**小**（頁首是細長一條、側欄是內容高度），因為置頂玻璃自己每捲一格都要重拍 |
+| 滑鼠每動一下（只有光在動） | `Surface` 給了 `slack={{ y: 24 }}`（拍照時上下各多拍 24px），引擎就把照片視為「頁面是靜止的」，面板還在照片範圍裡時一律沿用它。**這一行省下 95% 的像素**（看板滑鼠移動 30 下：569 次繪製、101 Mpx → 159 次、4.7 Mpx） |
+| 玻璃裡面還有玻璃 | 面板**不疊面板**；面板裡的按鈕、輸入、分頁是 tinted，不拍照 |
+| 一片玻璃太高 | 一個面板高度控制在約 900px 以內：拆成幾張，每張一個主題；長列表分段（活動紀錄每 10 筆一段，「載入更早的紀錄」） |
+| 引擎認為「整個世界變了」（`<html>` 的 `class`／`style`／`data-theme` 被改、換深淺色、視窗 resize） | 全部玻璃被標成「髒的」，重新讀一次顏色與位置（沒變的就不會畫）。這是一次性的、有界的成本：實測使用者管理頁（32 個玻璃元素）開一次確認框只有 13 次繪製、3 次上傳 |
 
-不管 GPU 多強，這條公式都成立，所以**要控制「一頁有幾片玻璃」**。規則是**把玻璃花在人會注意、會碰的地方**：
+其他會讓成本失控的事：
 
-1. **一個畫面的可見玻璃表面控制在約 10 片以內。** 表格、列表「每一列都有」的按鈕用 `<Button flat>`、很多格的輸入用 `<PlainInput>`（純 CSS，不是表面）。使用者管理頁因此從 39 片降到約 4 片。
-2. **對話框、抽屜、確認框的面板不用清透玻璃。** 清透玻璃面板要「拍整頁快照」並在每個像素讀 32 次背景（霜化），又是全站最大的一片；面板裡每打一個字還會牽動它。面板蓋在 30% 暗幕上，背後的頁面本來就幾乎看不見，改用 CSS `backdrop-filter` 看起來一樣，成本交給瀏覽器的合成器。
-3. **輸入框只能是 tinted，絕對不用清透。** 清透的輸入框每打一個字就重畫一次背景，實測一格要 80～100 ms（手機上會明顯延遲）。
-4. **按鈕預設 tinted。** 清透（`variant="glass"`）每個畫面最多 2～3 顆。實測同時看得到 12 片以上的清透玻璃就開始掉格。
-5. **分頁（`Tabs`）和日期列（`SegmentedControl` + `GlassLens`）可以用**：同一時間只有一片鏡片在動。
-6. **下拉選單、多行文字、核取方塊用瀏覽器原生的**，只用 CSS 上色。手機上原生選單最順、最好按。
-7. **不要用這些元件**：`GlassBadge`（永遠在流動，會讓引擎閒置時也一直跑）、`GlassSearch`、`GlassDateReel`、`GlassAccordion`、`controls/` 裡的 Checkbox／Switch。徽章用純 CSS（`.badge`）。
-8. **捲動的內容面板（卡片、列表）不要加 `backdrop-filter`。** 它們用半透明底色加邊緣高光就夠了，這樣捲動時零成本。（對話框面板是例外：它不跟著頁面捲動，一次只會有一片。）
-9. **會貼在捲動內容上的玻璃（sticky／fixed）一定要 tinted。** 清透的會在每一格捲動都重新拍背景。
-10. **閒置時一個 `requestAnimationFrame` 都不能跑。** 引擎只有在彈簧還在動、或內容髒了才會排程；新增元件後請用 `?perf=1` 或瀏覽器的 Performance 面板確認閒置時沒有持續的迴圈。
+1. **`optics` 物件的「身分」一變，玻璃就重畫一次。**受控輸入框每打一個字都會重新 render，所以不要在 render 裡 `{...a, ...b}` 現合一個新物件（`TextInput` 用常數／`useMemo`）。
+2. **不要用**：`GlassBadge`（永遠在流動，閒置也在跑）、`GlassSearch`、`GlassDateReel`、`GlassAccordion`、`controls/` 裡的 Checkbox／Switch。
+3. **閒置時一個 `requestAnimationFrame` 都不能跑**（`tests/e2e/ui.mjs` 會檢查）。新增元件後用 `?perf=1` 確認。
 
-## 簡易模式（lite）與安全閥
+## 簡易模式與安全閥
 
-「簡易畫面」就是元件庫原本內建的 CSS 備援外觀（WebGL2 不可用時也是這個），**不是壞掉的畫面**：同樣的版面、同樣的顏色，只是少了折射。`src/components/glass/boot.ts` 會在下列情況自動切過去，並記在 `localStorage`（`glass-mode=lite`），之後直接用簡易畫面（**14 天後自動再試一次玻璃**，所以一次誤判不會變成永久）：
+「簡易畫面」就是元件庫內建的 CSS 備援外觀（WebGL2 不可用時也是這個），**不是壞掉的畫面**：同樣的版面、同樣的顏色，只是少了折射。`src/components/glass/boot.ts` 會一階一階退，並記在 `localStorage`（`glass-mode`），**14 天後自動再試一次玻璃**（一次誤判不會變成永久）：
+
+| 階 | 畫面 |
+| --- | --- |
+| `full`（預設） | 全部都是液態玻璃 |
+| `balanced` | 面板（`Surface`）改成 CSS 霜化玻璃（`backdrop-filter`）；按鈕、分頁、輸入框、對話框的手感仍是液態玻璃（這些都很小） |
+| `lite` | 完全不開 WebGL（讓 `canvas.getContext('webgl2')` 回傳 `null`），整站純 CSS；面板改用較不透明的底色、不用 `backdrop-filter`（最省） |
+
+什麼時候退：
 
 | 時機 | 條件 |
 | --- | --- |
-| 開頁前 | 使用者開了「省流量」（`saveData`）、系統「減少透明度」、`deviceMemory ≤ 2` |
-| 使用中 | 載入 4 秒後，互動（點、打字、捲動）的那 1.6 秒內，有 ≥ 4 格慢於 66 ms（約 15 fps 以下）、或 ≥ 2 格慢於 140 ms；連續 2 次就降級（中間有一次順暢就扣回一次） |
+| 開頁前 | 使用者開了「省流量」（`saveData`）、系統「減少透明度」、`deviceMemory ≤ 1` → `lite`；`deviceMemory ≤ 2` 或 `hardwareConcurrency ≤ 2` → `balanced` |
+| 使用中 | 載入 4 秒後，互動（點、打字、捲動）的那 1.6 秒內，有 ≥ 4 格慢於 66 ms（約 15 fps 以下）、或 ≥ 2 格慢於 140 ms；連續 2 次就退一階（中間有一次順暢就扣回一次） |
 
-降級的做法：讓引擎的 WebGL context「遺失」，元件庫自己退回 CSS 外觀；沒有修改任何元件庫的檔案。
+第一次畫玻璃要編譯 shader，慢是一次性的，所以載入後 4 秒內不評分。沒有修改任何元件庫的檔案。
 
 手動控制（網址參數）：
 
+- `?glass=on`：強制完整玻璃（並清除記憶）。
+- `?glass=balanced`：面板改 CSS 霜化，控制項仍是玻璃（並記住）。
 - `?glass=off`：強制簡易畫面（並記住）。
-- `?glass=on`：強制玻璃（並清除記憶）。
-- `?perf=1`：左下角出現 FPS 小面板，**點一下**可以切換玻璃／簡易畫面。想在自己的手機上檢查順不順，用這個最快。
+- `?perf=1`：左下角出現 FPS 小面板，**點一下**依序切換 完整 → 霜化面板 → 簡易畫面。想在自己的手機上檢查順不順，用這個最快。
 
-第一次畫玻璃要編譯 shader，慢是一次性的，所以載入後 4 秒內不評分。
+## 效能實測
 
-## 效能實測（改前／改後）
+> **先講清楚這份數字的限制**：量測是在沒有實體 GPU 的雲端容器裡做的（Chromium + SwiftShader 軟體 WebGL）。軟體 WebGL 的每一幀要等 CPU 算完，一幀可以慢到 1～2 秒，**所以毫秒數與 fps 在這裡完全沒有意義**。我們量的是**跟 GPU 無關的計數**：`draws`（GL 繪製次數）、`Mpx`（畫了幾百萬像素）、`uploads`（背景照片上傳成貼圖的次數）、`copies`（畫布複製次數）、`styleReads`（走 DOM 拍照時讀了幾次 `getComputedStyle`）。**真機的流暢度無法在容器裡證明**，請照本節最後的「在自己的手機上驗收」做一次。每個數字都是單次量測。
 
-> **這份數字的限制，先講清楚**：量測是在沒有實體 GPU 的雲端容器裡做的（Chromium + SwiftShader 軟體 WebGL），再用 DevTools 把 CPU 降速 4 倍來模擬中階手機。軟體 WebGL 每畫一次都要等 CPU 算完，**比真正的手機 GPU 慢得多**，所以絕對值偏悲觀，有意義的是「改前 vs 改後」的差距。**真機的流暢度無法在容器裡證明**，請照本節最後的「在自己的手機上驗收」做一次。每個數字都是單次量測，軟體 WebGL 下抖動很大，請只看量級。
+方法：正式版 build（`next start`），Playwright 在頁面載入前包住 `WebGL2RenderingContext.drawArrays`／`viewport`／`texImage2D`／`texSubImage2D`、`CanvasRenderingContext2D.drawImage`、`getComputedStyle`，每個操作前後取差。工具是 `scripts/glass-cost.mjs`（用法在檔案開頭，改動前後各跑一次就能比）。桌機 = 1280×800 @2x，手機 = 390×844 @2x、觸控。
 
-方法：正式版 build（`next start`）＋ 拋棄式本機資料庫；Playwright 驅動 Chromium 做一組真人會做的操作，用 `requestAnimationFrame` 取樣每一幀的時間，並記錄 ≥ 50 ms 的長任務（long task）。手機 = 390×844 @3x、CPU ×4、觸控；桌機 = 1280×800 @2x、不降速。「改前」是第一版的實作：整站直接用元件庫預設值（對話框用清透玻璃面板、列表每一列都是玻璃按鈕與輸入框）；「改後」就是現在這份程式碼，也就是上面「玻璃預算」的規則。
+**桌機**
 
-**手機（CPU ×4）— 最差單幀，括號內是 ≥ 50 ms 長任務的累計時間**
-
-| 操作 | 改前 | 改後 | 簡易模式 |
+| 頁面與操作 | draws | Mpx | uploads |
 | --- | --- | --- | --- |
-| 看板：開「整週」對話框 | 950 ms（1022） | 117 ms（167） | 83 ms（87） |
-| 看板：切換日期（鏡片位移動畫） | 383 ms（1348） | 400 ms（1274） | 50 ms（63） |
-| 事項：開「新增事項」 | 1300 ms（2538） | 267 ms（400） | 267 ms（254） |
-| 事項：在「內容」輸入 24 字 | 1500 ms（26908） | 167 ms（1590） | 33 ms（0） |
-| 事項：切換類別 | 1533 ms（11090） | 33 ms（0） | 33 ms（0） |
-| 帳號管理：開確認框 | 433 ms（885） | 83 ms（80） | — |
-| 帳號管理頁的玻璃表面數 | 39 | 2 | 0 |
-| 課表管理頁的玻璃表面數 | 13 | 3 | 0 |
+| 看板（17 個玻璃元素）：載入（含第一次畫） | 25 | 5.1 | 12 |
+| 看板：閒置 2.5 秒 | **0** | **0** | **0** |
+| 看板：滑鼠移動 30 下 | 159 | 4.7 | 5 |
+| 看板：向下捲 2400px／捲回來 | 18／13 | 5.5／2.7 | 9／5 |
+| 看板：切換日期（之後各片玻璃各補拍一次） | 40（+35） | 10.5（+8.8） | 27（+58） |
+| 事項管理：開「新增事項」對話框／關閉 | 16～23／6～17 | 3.7～4.8／2.0 | 6～10／6～7 |
+| 事項管理：在欄位裡**打 24 個字** | **0** | **0** | **0** |
+| 使用者管理（32 個玻璃元素）：確認框開／關 | 13／6 | 4.2／4.1 | 3／3 |
 
-**桌機（不降速）— 最差單幀（長任務累計）**
+**手機（觸控沒有 `pointermove`，所以沒有「滑鼠移動」那一列的成本）**
 
-| 操作 | 改前 | 改後 |
-| --- | --- | --- |
-| 看板：開／關「整週」對話框 | 783 / 500 ms | 33 / 33 ms |
-| 事項：開「新增事項」 | 1567 ms（4120） | 167 ms（806） |
-| 事項：在「內容」輸入 24 字 | 1267 ms（3815） | 83 ms（94） |
-| 事項：切換類別 | 1233 ms（2406） | 133 ms（240） |
-| 帳號管理：開確認框 | 433 ms（3656，29 個長任務） | 17 ms（0） |
+| 頁面與操作 | draws | Mpx | uploads |
+| --- | --- | --- | --- |
+| 看板：閒置 2.5 秒 | **0** | **0** | **0** |
+| 看板：向下捲 2400px／捲回來 | 22／14 | 4.4／2.1 | 19／14 |
+| 看板：點選日期（之後各片玻璃各補拍一次） | 16（+47） | 4.6（+11.3） | 17（+82） |
+| 事項管理：開「新增事項」／關閉 | 16／12 | 3.0／3.0 | 5／10 |
+| 事項管理：打 24 個字／閒置 | **0**／**0** | **0**／**0** | **0**／**0** |
 
-這些改善來自三件事，全寫在「玻璃預算」裡：面板改成 CSS 霜面、列表按鈕與輸入改成 `flat`／`PlainInput`、通知關掉整頁傾斜（`gather={false}`）。
+怎麼讀：捲動與切換是「一次性的補拍」，做完引擎就回到休眠；**打字與閒置是 0**；對話框開關是 1 次（把背後整頁拍一張）。
 
-**改完之後還剩的（沒有被這份實測解決，也沒有被證明沒問題）**
+**量測時踩到的坑（以後量的人請看）**
 
-- 看板「日期列／篩選分頁」的鏡片位移動畫（本站的招牌動畫）在手機 ×4 模擬下仍約 30 fps、最差單幀 100～400 ms。這是軟體 WebGL 的等待，真機 GPU 預期會好很多，但**沒有證據**。真的跑不動的裝置，安全閥會在載入 4 秒後、使用者開始操作且連續兩次取樣（各約 1.6 秒）都偵測到卡頓時，自動改用簡易模式。
-- 第一個通知（toast）在 ×4 下還有約 0.4 秒的停頓（引擎第一次畫它）。
-- 載入時第一次畫玻璃要編譯 shader：軟體 WebGL 下主執行緒被卡約 3～4 秒（簡易模式只有 0.3～0.5 秒）。真機 GPU 預期是數十毫秒等級，同樣**沒有實測**；這也是安全閥載入後 4 秒內不評分的原因。
-- 閒置時引擎是休眠的：載入完閒置 4 秒內，各頁 `requestAnimationFrame` 為 0～1 次。
+- **滑鼠停在頁面上會污染量測。**Playwright 點完按鈕後，滑鼠就停在那顆按鈕上；引擎的游標光暈要 ~30 幀才淡入完，軟體 WebGL 下一幀 1～2 秒，這段會被誤看成「每打一個字就重畫一整頁」。量打字、對話框的成本時，請用**鍵盤**開對話框（`focus()` + `Enter`），頁面上不要有滑鼠。
+- 絕對的毫秒數不能比。比的是同一個操作、改動前後的計數。
 
-**其他驗證**
+**已知的、沒有被這份實測解決的**
 
-- 無障礙：用 axe-core（WCAG 2.x A／AA + best-practice）掃過所有頁面與四種開啟中的對話框（整週課表、新增事項、確認框、新增帳號），亮／暗 × 桌機／手機共 64 次掃描，0 項違規。axe 無法判斷半透明玻璃背景上的文字對比，這部分靠截圖目視檢查，不是工具保證。
-- 「減少動態效果」（`prefers-reduced-motion`）：手機 ×4 的看板，每個互動的最差單幀都 ≤ 67 ms，切換日期時動畫迴圈的 JS 耗時從 1.5 秒降到 15 毫秒。
+- **下拉選單（`Select`）在桌機上，滑鼠每動一下，它的按鈕會重拍自己背後那一小塊**（元件庫 `GlassPopupAnchor` 的行為，沒有開放 `slack` 這類的參數，不改元件庫就調不了）。事項管理頁有 2 個：把它們拿掉，滑鼠移動 30 下從 147 次繪製／76 次上傳降到 68 次／4 次。每次重拍的範圍只有按鈕那麼大，手機沒有 `pointermove` 不受影響。
+- **使用者管理頁（28 顆可見的 tinted 按鈕）滑鼠移動 30 下 = 842 次小繪製**：每顆按鈕的游標光暈各畫一次（每次約 0.02 Mpx，沒有任何重拍）。真機 GPU 上預期很小，但**沒有實測**；只影響有滑鼠的桌機。
+- 第一次畫玻璃要編譯 shader：軟體 WebGL 下主執行緒被卡數秒，真機預期是數十毫秒，**同樣沒有實測**。這也是安全閥載入後 4 秒內不評分的原因。
+- Vercel 上實際的執行結果無法從容器驗證（預覽網址被容器的網路規則擋住）。
 
 **在自己的手機上驗收**
 
 1. 開預覽網址，後面加 `?perf=1`，左下角會出現 FPS 小面板。
-2. 做這幾個動作：看板切換日期、開「整週」、進後台「事項」→「新增事項」並打字、「帳號管理」按「停用」。FPS 維持在 50 以上就是順的。
-3. 如果小面板顯示已降到簡易模式，表示那台機器跑玻璃吃力、安全閥啟動了（這是設計行為）。點一下小面板可以手動切換玻璃／簡易，兩邊比較看看；網址加 `?glass=off` 也可以強制簡易。
+2. 做這幾個動作：看板切換日期、捲動、開「整週」；進後台「事項」→「新增事項」並打字；「帳號管理」按「停用」。FPS 維持在 50 以上就是順的。
+3. 如果小面板顯示已降階，表示那台機器跑玻璃吃力、安全閥啟動了（這是設計行為）。點一下小面板可以手動切換三階，比較看看。
 
 ## 已知特性（不是 bug）
 
+- **看板寬螢幕的兩欄不是 CSS columns。**每片玻璃裡有一張絕對定位的 `<canvas>`（玻璃層），Chrome 的多欄排版遇到它會算錯平衡：所有面板擠進第一欄、第二欄留空。所以改成資料先分好（`columns.ts` 用估算的高度挑切點，兩欄盡量一樣高），CSS 只負責並排；窄螢幕時 `.sheets-col` 是 `display: contents`，面板照原本的順序接成一欄。估錯只會讓兩欄不夠平均，不會讓版面壞掉。
 - 元件庫在對話框「退場」的那約 0.15～0.2 秒會**吞掉點擊**（避免關閉時的幽靈點擊穿透到底下的按鈕）。真人不會這麼快，但自動化測試會；寫測試時請先等對話框離開 DOM（見 `tests/e2e/ui.mjs` 的 `settle`）。
-- 玻璃還沒畫好之前（或簡易模式），按鈕和輸入框靠 `.ui-btn-line`／`.ui-field` 的內縮外框維持可辨識度；玻璃畫好後元件庫會把背景、邊框、陰影改成透明，由畫布取代。
-- CSP 為此放寬了 `style-src`（允許 inline 樣式），這是唯一的後端檔案變動：見 [SECURITY.md](./SECURITY.md) 第 6 節。
+- 玻璃還沒畫好之前（或簡易模式），按鈕和輸入框靠 `.ui-btn-line`／`.ui-field` 的內縮外框維持可辨識度，面板靠 `.surface` 的 CSS 霜化外觀；玻璃畫好後元件庫會把背景、邊框、陰影改成透明，由畫布取代。
+- 後端：除了 CSP 放寬 `style-src`（見 [SECURITY.md](./SECURITY.md) 第 6 節）與示範模式的接縫（見 [DEMO.md](./DEMO.md)），沒有任何後端檔案、資料庫 schema、API 或權限邏輯被改動。
 
 ## 新增畫面的檢查清單
 
-- [ ] 只從 `@/components/ui` 取元件，顏色只用 token。
-- [ ] 同時可見的清透玻璃 ≤ 3 片；輸入框都是 `TextInput`（tinted）。
-- [ ] 用 `?glass=off` 看一遍：版面不能跑掉，按鈕和輸入框要看得出邊界。
-- [ ] 深色模式、手機寬度（390px）、桌面寬度各看一遍，不能有橫向捲軸。
+- [ ] 最外層是 `<Stage>`，面板是 `<Surface>`，只從 `@/components/ui` 取元件，顏色只用 token。
+- [ ] 置頂（`sticky`／`fixed`）的玻璃有傳 `pinned`，而且夠小。
+- [ ] 面板不疊面板；一張面板不超過約 900px 高，更長就拆或分段。
+- [ ] 頁面上沒有持續的 CSS `animation`（進場用 `transition` + `@starting-style`）、沒有 fixed 背景、沒有行內 `transform`。
+- [ ] 輸入框都是 `TextInput`／`TextArea`（tinted）；對話框第一個欄位有 `data-autofocus=""`。
 - [ ] 沒有瀏覽器內建的 `alert`／`confirm`；破壞性操作用 `useConfirm`。
+- [ ] 用 `?glass=balanced` 和 `?glass=off` 各看一遍：版面不能跑掉，按鈕和輸入框要看得出邊界。
+- [ ] 深色模式、手機寬度（390px）、桌面寬度各看一遍，不能有橫向捲軸。
 - [ ] 閒置時沒有持續的 `requestAnimationFrame`。
-- [ ] `npm run typecheck`、`npm run build`、`node tests/e2e/ui.mjs` 通過。
+- [ ] `npm run typecheck`、`npm test`、`npm run build`、`node tests/e2e/ui.mjs` 通過。
 
 ## 測試與預覽
 
 ```bash
 npm run typecheck
-npm run build && npm start                      # http://localhost:3000
-BASE=http://localhost:3000 SETUP_TOKEN=... node tests/e2e/ui.mjs   # 真瀏覽器 + 真資料庫的端到端測試（22 個步驟；要從空資料庫開始）
+npm test                                          # 單元測試（含 columns.ts 的分欄）
+npm run build && npm start                        # http://localhost:3000
+BASE=http://localhost:3000 SETUP_TOKEN=... node tests/e2e/ui.mjs   # 真瀏覽器 + 真資料庫的端到端測試（要從空資料庫開始）
+node scripts/glass-cost.mjs --url=http://localhost:3000/ --steps='wait:1500,move:30,scroll,scroll:-2400'   # 玻璃的成本計數器（不是測試，是量測工具）
 ```
 
-`tests/e2e/ui.mjs` 會檢查：頁面沒有 console 錯誤與 CSP 違規、沒有橫向捲軸、對話框焦點與 Esc、確認對話框（沒有原生 `confirm`）、簡易模式，以及**玻璃預算**——每個頁面的可見玻璃表面數都不能超過上限（看板 10、使用者管理 6……），有人不小心把列表按鈕改回玻璃，這一步就會失敗。
+`tests/e2e/ui.mjs` 會檢查：頁面沒有 console 錯誤與 CSP 違規、沒有橫向捲軸、對話框焦點與 Esc、確認對話框（沒有原生 `confirm`）、簡易模式（`?glass=off`），以及三件和玻璃有關的事：
+
+1. **整站都是真玻璃**：每一頁都有桌布（`Stage`）、至少幾片面板（`Surface`）、玻璃元素的總數在上限內（`GLASS_PAGES` 表）、沒有「面板疊面板」、沒有假玻璃（看得見的按鈕、輸入框卻不是玻璃元素；`PlainInput` 是刻意的例外）。有人把面板改回普通 `div`、把按鈕換成 CSS，或在列表裡塞幾十片玻璃，這一步就會失敗。
+2. **閒置不耗電**：頁面停著不動 1.5 秒，`requestAnimationFrame` 不能超過 3 次。
+3. **登入頁也是真玻璃**。
+
+沒有 Playwright 的環境請先 `npm i -D playwright`（或使用環境裡已安裝的）。

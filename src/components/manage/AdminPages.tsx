@@ -6,7 +6,7 @@ import { CATEGORY_META, ROLE_LABEL, type AuditRow, type Category, type ManagedEn
 import { formatShort } from '@/lib/shared/dates';
 import { IconCheck, IconCopy, IconEdit, IconKey, IconPlus, IconRestore, IconTrash, IconUser } from '../icons';
 import { Linkify } from '../Linkify';
-import { Button, copyText, Dialog, Empty, Field, formatDateTime, Spinner, TextInput, timeAgo, useConfirm, useToast } from '../ui';
+import { Button, Chip, copyText, Dialog, Empty, Field, FieldGroup, formatDateTime, PageHead, Spinner, Surface, Switch, Tabs, TextArea, TextInput, timeAgo, useConfirm, useToast } from '../ui';
 
 // =====================================================================
 // 公告
@@ -37,18 +37,13 @@ export function AnnouncementPage({ initial }: { initial: { classTitle: string; a
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">公告</h1>
-          <p className="page-sub">顯示在聯絡簿最上方，所有人都看得到</p>
-        </div>
-      </div>
-      <form className="card section-card stack-lg" onSubmit={save}>
+      <PageHead title="公告" sub="顯示在聯絡簿最上方，所有人都看得到" />
+      <Surface as="form" className="section-card stack-lg" onSubmit={save}>
         <Field label="班級名稱">
           <TextInput maxLength={40} value={classTitle} onValueChange={setClassTitle} />
         </Field>
         <Field label="公告內容" hint={`${announcement.length} / 2000 字。網址會自動變成連結。留空就不顯示公告。`}>
-          <textarea className="textarea" rows={6} maxLength={2000} value={announcement} onChange={(e) => setAnnouncement(e.target.value)} />
+          <TextArea rows={6} maxLength={2000} value={announcement} onValueChange={setAnnouncement} />
         </Field>
         {announcement.trim() && (
           <div className="preview">
@@ -61,7 +56,7 @@ export function AnnouncementPage({ initial }: { initial: { classTitle: string; a
           <span className="spacer" />
           <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? '發布中…' : '發布'}</Button>
         </div>
-      </form>
+      </Surface>
     </>
   );
 }
@@ -125,15 +120,13 @@ export function UsersPage({ meId }: { meId: string }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">帳號管理</h1>
-          <p className="page-sub">只有這裡建立的帳號可以登入編輯</p>
-        </div>
-        <Button variant="primary" icon={<IconPlus />} onClick={() => setCreating(true)}>新增帳號</Button>
-      </div>
+      <PageHead
+        title="帳號管理"
+        sub="只有這裡建立的帳號可以登入編輯"
+        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setCreating(true)}>新增帳號</Button>}
+      />
 
-      <div className="card table-wrap">
+      <Surface className="table-wrap">
         {users === null ? (
           <div className="empty"><Spinner /></div>
         ) : (
@@ -149,30 +142,25 @@ export function UsersPage({ meId }: { meId: string }) {
                     {u.id === meId && <span className="muted">（你）</span>}
                   </td>
                   <td>{u.username}</td>
-                  <td>
-                    <select className="select" value={u.role} aria-label="角色" onChange={(e) => patch(u, { role: e.target.value as Role }, '角色已更新')}>
-                      <option value="editor">{ROLE_LABEL.editor}</option>
-                      <option value="admin">{ROLE_LABEL.admin}</option>
-                    </select>
-                  </td>
+                  <td><Chip tone={u.role === 'admin' ? 'primary' : 'plain'}>{ROLE_LABEL[u.role]}</Chip></td>
                   <td>
                     {!u.isActive ? (
-                      <span className="badge">已停用</span>
+                      <Chip>已停用</Chip>
                     ) : u.mustChangePassword ? (
-                      <span className="badge badge-warn">等待首次登入</span>
+                      <Chip tone="warn">等待首次登入</Chip>
                     ) : (
-                      <span className="badge badge-ok">使用中</span>
+                      <Chip tone="ok">使用中</Chip>
                     )}
                   </td>
                   <td className="muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : '從未'}</td>
                   <td>
                     <div className="list-side">
-                      <Button flat variant="ghost" size="sm" iconOnly onClick={() => setEditing(u)} aria-label={`修改 ${u.displayName} 的名稱`}><IconEdit /></Button>
-                      {u.id !== meId && u.isActive && <Button flat variant="ghost" size="sm" icon={<IconKey />} onClick={() => reset(u)}>重設密碼</Button>}
+                      <Button variant="ghost" size="sm" iconOnly onClick={() => setEditing(u)} aria-label={`編輯 ${u.displayName} 的名稱與角色`}><IconEdit /></Button>
+                      {u.id !== meId && u.isActive && <Button variant="ghost" size="sm" icon={<IconKey />} onClick={() => reset(u)}>重設密碼</Button>}
                       {u.id !== meId && (u.isActive ? (
-                        <Button flat variant="danger-ghost" size="sm" onClick={() => patch(u, { isActive: false }, '已停用')}>停用</Button>
+                        <Button variant="danger-ghost" size="sm" onClick={() => patch(u, { isActive: false }, '已停用')}>停用</Button>
                       ) : (
-                        <Button flat size="sm" onClick={() => patch(u, { isActive: true }, '已重新啟用')}>啟用</Button>
+                        <Button size="sm" onClick={() => patch(u, { isActive: true }, '已重新啟用')}>啟用</Button>
                       ))}
                     </div>
                   </td>
@@ -181,7 +169,7 @@ export function UsersPage({ meId }: { meId: string }) {
             </tbody>
           </table>
         )}
-      </div>
+      </Surface>
 
       <Dialog open={creating} onClose={() => setCreating(false)} title="新增帳號">
         {creating && (
@@ -195,12 +183,12 @@ export function UsersPage({ meId }: { meId: string }) {
         )}
       </Dialog>
 
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title="修改顯示名稱">
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title="編輯帳號">
         {editing && (
-          <RenameForm
+          <EditUserForm
             user={editing}
-            onSave={async (displayName) => {
-              await patch(editing, { displayName }, '名稱已更新');
+            onSave={async (body) => {
+              await patch(editing, body, '已更新');
               setEditing(null);
             }}
           />
@@ -213,6 +201,15 @@ export function UsersPage({ meId }: { meId: string }) {
     </>
   );
 }
+
+const ROLE_HINT: Record<Role, string> = {
+  editor: '幹部與小老師：可以新增、修改、刪除事項',
+  admin: '管理員：另外可以管理帳號、公告、紀錄與還原',
+};
+const ROLE_OPTIONS = [
+  { value: 'editor' as const, label: '幹部／小老師' },
+  { value: 'admin' as const, label: '管理員' },
+];
 
 function CreateUserForm({ onCreated }: { onCreated: (username: string, password: string) => void }) {
   const [username, setUsername] = useState('');
@@ -238,17 +235,14 @@ function CreateUserForm({ onCreated }: { onCreated: (username: string, password:
     <form className="form-stack" onSubmit={submit} noValidate>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <Field label="顯示名稱" hint="例如：學藝股長 王小美">
-        <TextInput maxLength={30} value={displayName} onValueChange={setDisplayName} autoFocus />
+        <TextInput maxLength={30} value={displayName} onValueChange={setDisplayName} data-autofocus="" />
       </Field>
       <Field label="登入帳號" hint="小寫英文、數字、. _ -，3～32 字，建立後不能修改">
         <TextInput autoCapitalize="none" spellCheck={false} maxLength={32} value={username} onValueChange={(v) => setUsername(v.toLowerCase())} />
       </Field>
-      <Field label="角色">
-        <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-          <option value="editor">幹部與小老師：可以新增、修改、刪除事項</option>
-          <option value="admin">管理員：另外可以管理帳號、公告、紀錄與還原</option>
-        </select>
-      </Field>
+      <FieldGroup label="角色" hint={ROLE_HINT[role]}>
+        <div><Tabs aria-label="角色" value={role} onValueChange={setRole} options={ROLE_OPTIONS} /></div>
+      </FieldGroup>
       <div className="alert alert-info">密碼會由系統隨機產生，對方第一次登入後必須改成自己的密碼。</div>
       <div className="form-actions">
         <Button variant="primary" type="submit" disabled={busy}>{busy ? '建立中…' : '建立帳號'}</Button>
@@ -257,21 +251,29 @@ function CreateUserForm({ onCreated }: { onCreated: (username: string, password:
   );
 }
 
-function RenameForm({ user, onSave }: { user: UserRow; onSave: (name: string) => Promise<void> }) {
+function EditUserForm({ user, onSave }: { user: UserRow; onSave: (body: Partial<Pick<UserRow, 'role' | 'displayName'>>) => Promise<void> }) {
   const [name, setName] = useState(user.displayName);
+  const [role, setRole] = useState<Role>(user.role);
+  const dirty = name.trim() !== user.displayName || role !== user.role;
   return (
     <form
       className="form-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(name);
+        const body: Partial<Pick<UserRow, 'role' | 'displayName'>> = {};
+        if (name.trim() !== user.displayName) body.displayName = name.trim();
+        if (role !== user.role) body.role = role;
+        onSave(body);
       }}
     >
       <Field label="顯示名稱">
-        <TextInput maxLength={30} value={name} onValueChange={setName} autoFocus />
+        <TextInput maxLength={30} value={name} onValueChange={setName} data-autofocus="" />
       </Field>
+      <FieldGroup label="角色" hint={ROLE_HINT[role]}>
+        <div><Tabs aria-label="角色" value={role} onValueChange={setRole} options={ROLE_OPTIONS} /></div>
+      </FieldGroup>
       <div className="form-actions">
-        <Button variant="primary" type="submit" disabled={!name.trim()}>儲存</Button>
+        <Button variant="primary" type="submit" disabled={!name.trim() || !dirty}>儲存</Button>
       </div>
     </form>
   );
@@ -384,22 +386,22 @@ export function ActivityPage() {
     }
   };
 
+  // 一張玻璃面板最多 10 筆（面板不要太高：引擎的成本跟面積成正比）
+  const groups: AuditRow[][] = [];
+  for (let i = 0; logs && i < logs.length; i += 10) groups.push(logs.slice(i, i + 10));
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">修改紀錄</h1>
-          <p className="page-sub">所有變更都由資料庫自動記錄，任何人（包括管理員）都無法修改或刪除</p>
-        </div>
-      </div>
-      <div className="card">
-        {logs === null ? (
-          <div className="empty"><Spinner /></div>
-        ) : logs.length === 0 ? (
-          <Empty title="還沒有任何紀錄" />
-        ) : (
-          <ul className="feed">
-            {logs.map((log) => {
+      <PageHead title="修改紀錄" sub="所有變更都由資料庫自動記錄，任何人（包括管理員）都無法修改或刪除" />
+      {logs === null ? (
+        <Surface className="empty"><Spinner /></Surface>
+      ) : logs.length === 0 ? (
+        <Surface><Empty title="還沒有任何紀錄" /></Surface>
+      ) : (
+        groups.map((group) => (
+          <Surface key={group[0]!.id}>
+           <ul className="feed">
+            {group.map((log) => {
               const iconCls = log.action.startsWith('password') ? 'act-password' : `act-${log.action}`;
               const changes =
                 log.action === 'update' && log.before && log.after
@@ -415,7 +417,7 @@ export function ActivityPage() {
                     <p className="feed-meta">
                       <span title={formatDateTime(log.at)}>{formatDateTime(log.at)}（{timeAgo(log.at)}）</span>
                       {log.entity === 'entry' && (log.action === 'update' || log.action === 'trash') && (
-                        <Button flat variant="ghost" size="sm" icon={<IconRestore />} onClick={() => revert(log)}>還原成修改前</Button>
+                        <Button variant="ghost" size="sm" icon={<IconRestore />} onClick={() => revert(log)}>還原成修改前</Button>
                       )}
                     </p>
                     {changes.length > 0 && (
@@ -432,11 +434,12 @@ export function ActivityPage() {
                 </li>
               );
             })}
-          </ul>
-        )}
-      </div>
+           </ul>
+          </Surface>
+        ))
+      )}
       {logs && logs.length > 0 && more && (
-        <div className="form-actions">
+        <div className="list-more">
           <Button disabled={busy} onClick={() => load(logs[logs.length - 1]!.id)}>載入更早的紀錄</Button>
         </div>
       )}
@@ -472,39 +475,37 @@ export function TrashPage() {
     }
   };
 
+  const groups: ManagedEntry[][] = [];
+  for (let i = 0; entries && i < entries.length; i += 8) groups.push(entries.slice(i, i + 8));
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">垃圾桶</h1>
-          <p className="page-sub">被刪除的事項會一直留在這裡，不會被永久刪除</p>
-        </div>
-      </div>
-      <div className="card">
-        {entries === null ? (
-          <div className="empty"><Spinner /></div>
-        ) : entries.length === 0 ? (
-          <Empty title="垃圾桶是空的" />
-        ) : (
-          <div className="list">
-            {entries.map((e) => (
+      <PageHead title="垃圾桶" sub="被刪除的事項會一直留在這裡，不會被永久刪除" />
+      {entries === null ? (
+        <Surface className="empty"><Spinner /></Surface>
+      ) : entries.length === 0 ? (
+        <Surface><Empty title="垃圾桶是空的" /></Surface>
+      ) : (
+        groups.map((group) => (
+          <Surface key={group[0]!.id} className="list">
+            {group.map((e) => (
               <div key={e.id} className={`list-row cat-${e.category}`}>
                 <span className="list-date">{formatShort(e.entryDate)}<small>{e.entryDate.slice(0, 4)}</small></span>
                 <span className="list-main">
                   <span className="list-title">{e.subject && `［${e.subject}］`}{e.title}</span>
                   <span className="list-meta">
-                    <span className="badge badge-cat">{CATEGORY_META[e.category].short}</span>
+                    <Chip>{CATEGORY_META[e.category].short}</Chip>
                     <span>{e.deletedByName ?? '—'} 刪除於 {formatDateTime(e.deletedAt)}</span>
                   </span>
                 </span>
                 <span className="list-side">
-                  <Button flat size="sm" icon={<IconRestore />} onClick={() => restore(e)}>還原</Button>
+                  <Button size="sm" icon={<IconRestore />} onClick={() => restore(e)}>還原</Button>
                 </span>
               </div>
             ))}
-          </div>
-        )}
-      </div>
+          </Surface>
+        ))
+      )}
     </>
   );
 }
@@ -580,40 +581,34 @@ export function DataPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">備份與匯入</h1>
-          <p className="page-sub">定期下載備份，或把舊版聯絡簿的資料搬進來</p>
-        </div>
-      </div>
-      <section className="card section-card">
-        <h2 className="section-title">下載備份</h2>
-        <p className="muted">下載目前所有事項與公告（JSON 格式）。建議每個月備份一次。</p>
-        <div><Button onClick={download}>下載 JSON 備份</Button></div>
-      </section>
-      <section className="card section-card">
-        <h2 className="section-title">匯入資料</h2>
-        <p className="muted">支援舊版網頁的備份檔、舊資料庫匯出的 JSON，以及這裡下載的備份。重複匯入同一份檔案不會產生重複的事項。</p>
-        <div>
-          {/* 原生的檔案欄位很醜而且每個瀏覽器長得不一樣：藏起來，由玻璃按鈕代按 */}
-          <input ref={fileInput} className="sr-only" type="file" accept="application/json,.json" onChange={pick} disabled={busy} aria-label="選擇 JSON 檔案" tabIndex={-1} />
-          <Button disabled={busy} onClick={() => fileInput.current?.click()}>選擇 JSON 檔案…</Button>
-        </div>
-        {preview && file && (
-          <div className="form-stack">
-            <div className="alert alert-info">
-              「{file.name}」可以匯入 <b>{preview.valid}</b> 筆事項{preview.skipped > 0 && `，${preview.skipped} 筆格式不正確會略過`}。
-            </div>
-            {(preview.classTitle || preview.announcement) && (
-              <label className="checkbox">
-                <input type="checkbox" checked={applySettings} onChange={(e) => setApplySettings(e.target.checked)} />
-                同時套用檔案裡的班級名稱「{preview.classTitle}」和公告
-              </label>
-            )}
-            <div><Button variant="primary" onClick={run} disabled={busy || preview.valid === 0}>開始匯入</Button></div>
+      <PageHead title="備份與匯入" sub="定期下載備份，或把舊版聯絡簿的資料搬進來" />
+      <div className="stack-lg">
+        <Surface as="section" className="section-card">
+          <h2 className="section-title">下載備份</h2>
+          <p className="muted">下載目前所有事項與公告（JSON 格式）。建議每個月備份一次。</p>
+          <div><Button onClick={download}>下載 JSON 備份</Button></div>
+        </Surface>
+        <Surface as="section" className="section-card">
+          <h2 className="section-title">匯入資料</h2>
+          <p className="muted">支援舊版網頁的備份檔、舊資料庫匯出的 JSON，以及這裡下載的備份。重複匯入同一份檔案不會產生重複的事項。</p>
+          <div>
+            {/* 原生的檔案欄位很醜而且每個瀏覽器長得不一樣：藏起來，由玻璃按鈕代按 */}
+            <input ref={fileInput} className="sr-only" type="file" accept="application/json,.json" onChange={pick} disabled={busy} aria-label="選擇 JSON 檔案" tabIndex={-1} />
+            <Button disabled={busy} onClick={() => fileInput.current?.click()}>選擇 JSON 檔案…</Button>
           </div>
-        )}
-      </section>
+          {preview && file && (
+            <div className="form-stack">
+              <div className="alert alert-info">
+                「{file.name}」可以匯入 <b>{preview.valid}</b> 筆事項{preview.skipped > 0 && `，${preview.skipped} 筆格式不正確會略過`}。
+              </div>
+              {(preview.classTitle || preview.announcement) && (
+                <Switch checked={applySettings} onChange={setApplySettings}>同時套用檔案裡的班級名稱「{preview.classTitle}」和公告</Switch>
+              )}
+              <div><Button variant="primary" onClick={run} disabled={busy || preview.valid === 0}>開始匯入</Button></div>
+            </div>
+          )}
+        </Surface>
+      </div>
     </>
   );
 }

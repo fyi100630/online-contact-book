@@ -27,7 +27,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // 讀 headers 讓每一頁都動態產生，Next.js 才能在每次請求套用新的 CSP nonce
   await headers();
   return (
-    <html lang="zh-Hant-TW">
+    // suppressHydrationWarning：src/components/glass/boot.ts 在水合（hydration）之前就會在 <html> 上寫 data-glass（玻璃模式），
+    // 這是刻意的（CSS 要靠它在第一次繪製前決定外觀）；伺服器端的 HTML 當然沒有。只擋這個元素自己的屬性警告，不影響子樹。
+    <html lang="zh-Hant-TW" suppressHydrationWarning>
       <body>
         <UiProvider>{children}</UiProvider>
         {isDemoMode() && <DemoBanner />}

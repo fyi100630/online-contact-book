@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, errorText } from '@/lib/client/api';
 import { ROLE_LABEL, type SessionUser } from '@/lib/shared/types';
 import { IconAlert, IconShield } from '../icons';
-import { Button, Field, TextInput, useToast } from '../ui';
+import { Button, Field, PageHead, Surface, TextInput, useToast } from '../ui';
 
 export function AccountPage({ user }: { user: SessionUser }) {
   const toast = useToast();
@@ -45,20 +45,15 @@ export function AccountPage({ user }: { user: SessionUser }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">我的帳號</h1>
-          <p className="page-sub">{user.displayName}（帳號 {user.username}，{ROLE_LABEL[user.role]}）</p>
-        </div>
-      </div>
+      <PageHead title="我的帳號" sub={`${user.displayName}（帳號 ${user.username}，${ROLE_LABEL[user.role]}）`} />
       <div className="stack-lg">
         {forced && (
-          <div className="alert alert-warn" role="alert">
+          <Surface kind="tile" className="alert alert-warn" role="alert">
             <IconAlert /> 你正在使用管理員給的臨時密碼。請先設定自己的新密碼，才能開始使用。
-          </div>
+          </Surface>
         )}
 
-        <form className="card section-card" onSubmit={changePassword} noValidate>
+        <Surface as="form" className="section-card" onSubmit={changePassword} noValidate>
           <h2 className="section-title">{forced ? '設定新密碼' : '修改密碼'}</h2>
           <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />
           {pwError && <div className="alert alert-danger" role="alert">{pwError}</div>}
@@ -74,15 +69,15 @@ export function AccountPage({ user }: { user: SessionUser }) {
           <div className="form-actions">
             <Button variant="primary" type="submit" disabled={busy}>{busy ? '更新中…' : '更新密碼'}</Button>
           </div>
-        </form>
+        </Surface>
 
         {!forced && (
           <>
-            <section className="card section-card">
+            <Surface as="section" className="section-card">
               <h2 className="section-title">登入中的裝置</h2>
               <p className="muted">如果曾經在別人的手機或公用電腦登入，可以把其他裝置全部登出。</p>
               <div><Button icon={<IconShield />} onClick={signOutOthers}>登出其他所有裝置</Button></div>
-            </section>
+            </Surface>
           </>
         )}
       </div>

@@ -2,33 +2,37 @@
 
 // 必須是第一個 import：在玻璃引擎建立之前，先決定這台裝置要不要啟動 WebGL（細節見 ./glass/boot.ts）
 import './glass/boot';
-import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, createConfirm } from '@ui-sdk/react/alert-dialog';
-import { Button as SdkButton } from '@ui-sdk/react/button';
-import { Dialog as SdkDialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
+import { DialogClose } from '@ui-sdk/react/dialog';
 import Link from 'next/link';
-import { createContext, useCallback, useContext, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { IconX } from './icons';
 import { GlassButton, type GlassButtonProps } from './liquid-glass/glass-button';
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, createConfirm } from './liquid-glass/glass-dialog';
 import { GlassInput, type GlassInputProps } from './liquid-glass/glass-input';
+import { GlassLayer } from './liquid-glass/glass-layer';
+import { GlassSelect } from './liquid-glass/glass-select';
 import { GlassTabs, type GlassTabsProps } from './liquid-glass/glass-tabs';
 import { GlassToaster, toast as glassToast } from './liquid-glass/glass-toast';
 
+export { Stage } from './glass/Stage';
+export { Surface, useGlassMode, type SurfaceRole } from './glass/Surface';
+
 // =====================================================================
 // 設計系統：整個網站的玻璃元件都從這裡來，頁面不直接碰元件庫。
-// 效能守則（為什麼這樣選，見 docs/DESIGN.md）：
-//   - 按鈕、輸入框一律 tinted（吃自己的底色，不折射背景）：捲動、打字零成本。
-//     清透（clear）玻璃每次重畫都要重新拍背景，一個畫面最多放 2～3 顆主角。
-//   - 輸入框絕對不用 clear：每打一個字就重畫一次背景，手機上會明顯延遲。
-//   - 不用 GlassBadge（永遠在流動，會讓引擎待機也一直跑）；徽章是純 CSS。
-//   - 下拉選單用瀏覽器原生的（手機上就是系統選單，最順、最好按）。
-//   - 對話框、抽屜、確認框的「面板」是純 CSS 的霜化玻璃（.pane），不是 WebGL：它是全站最大的一塊，
-//     用清透玻璃要拍整頁快照、每個像素讀 32 次背景，面板裡每打一個字還會牽動它重畫。行為仍由元件庫的 headless 層負責。
+//
+// 兩種玻璃，各司其職（為什麼這樣分，細節見 docs/DESIGN.md「玻璃的成本模型」）：
+//   - 面板（Surface）：清透玻璃，折射背後的桌布（Stage）。面積大、數量多，所以讓它們「跟著頁面一起捲」（引擎沿用同一張背景照片），
+//     並且置頂的面板一律標 pinned。面板不疊面板。
+//   - 控制項（Button、Tabs、TextInput、TextArea、Select）：tinted 玻璃，吃自己的底色，不拍背景，面積小，打字、捲動、重畫都幾乎免費。
+//     輸入框絕對不用清透玻璃：每打一個字都會牽動重畫。
+//   - 對話框、確認框：元件庫的 GlassDialog（折射背後的整個頁面）。
+// 不用 GlassBadge（永遠在流動，會讓引擎待機也一直在跑）：徽章是 CSS 珠子（Chip）。
 // =====================================================================
 
 // ---------------------------------------------------------------------
 // 按鈕
 // ---------------------------------------------------------------------
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost' | 'glass';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost';
 
 const TONE: Record<ButtonVariant, string> = {
   primary: 'bg-(--primary) text-(--primary-ink)',
@@ -36,63 +40,25 @@ const TONE: Record<ButtonVariant, string> = {
   ghost: 'bg-(--ghost-bg) text-(--ink-2)',
   danger: 'bg-(--danger) text-(--danger-ink)',
   'danger-ghost': 'bg-(--danger-soft) text-(--danger)',
-  glass: 'text-(--ink)',
 };
 
 type ButtonProps = {
   variant?: ButtonVariant;
-  size?: 'md' | 'sm';
-  /** 只有圖示的方形按鈕（記得加 aria-label） */
+  size?: 'lg' | 'md' | 'sm';
+  /** 只有圖示的圓形按鈕（記得加 aria-label） */
   iconOnly?: boolean;
   block?: boolean;
-  /**
-   * 純 CSS 的扁平按鈕，不是玻璃表面。列表、表格裡「每一列都有」的操作請用這個：
-   * 每個玻璃表面都有成本（全站重畫一次 ≈ 可見表面數 × 25 幀），一頁幾十顆會拖慢整個畫面。
-   * 外觀與玻璃版相同，行為（Promise 等待、停用、無障礙）也一樣，只少了按下去的液態動畫。
-   */
-  flat?: boolean;
   /** 給了就會變成連結（用 next/link，保留前端換頁） */
   href?: string;
   className?: string;
   children?: ReactNode;
 } & Omit<GlassButtonProps, 'material' | 'size' | 'tint' | 'asChild' | 'className' | 'children'>;
 
-export function Button({ variant = 'secondary', size = 'md', iconOnly = false, block = false, flat = false, href, className = '', children, icon, iconPosition = 'start', ...rest }: ButtonProps) {
-  const classes = [
-    'ui-btn',
-    flat ? 'ui-btn-flat' : '',
-    variant === 'secondary' || variant === 'ghost' ? 'ui-btn-line' : '',
-    TONE[variant],
-    size === 'sm' ? 'ui-btn-sm' : '',
-    iconOnly ? 'ui-btn-icon' : '',
-    block ? 'ui-btn-block' : '',
-    className,
-  ]
+export function Button({ variant = 'secondary', size = 'md', iconOnly = false, block = false, href, className = '', children, icon, iconPosition = 'start', ...rest }: ButtonProps) {
+  const classes = ['ui-btn', variant === 'secondary' || variant === 'ghost' ? 'ui-btn-line' : '', TONE[variant], iconOnly ? `ui-btn-icon ui-btn-icon-${size}` : '', block ? 'ui-btn-block' : '', className]
     .filter(Boolean)
     .join(' ');
-  if (flat) {
-    const { pull: _pull, tempo: _tempo, ...plain } = rest; // 這兩個是玻璃專用的
-    const inner = (
-      <>
-        {icon && iconPosition === 'start' && icon}
-        {children}
-        {icon && iconPosition === 'end' && icon}
-      </>
-    );
-    if (href) {
-      return (
-        <Link href={href} className={classes}>
-          {inner}
-        </Link>
-      );
-    }
-    return (
-      <SdkButton type="button" className={classes} {...plain}>
-        {inner}
-      </SdkButton>
-    );
-  }
-  const common = { material: variant === 'glass' ? ('clear' as const) : ('tinted' as const), size, icon, iconPosition, className: classes };
+  const common = { material: 'tinted' as const, size, icon, iconPosition, className: classes };
   if (href) {
     return (
       <GlassButton asChild {...common} {...rest}>
@@ -110,35 +76,63 @@ export function Button({ variant = 'secondary', size = 'md', iconOnly = false, b
 // ---------------------------------------------------------------------
 // 分頁（篩選、類別選擇）：選到的那格由一塊玻璃鏡片滑過去
 // ---------------------------------------------------------------------
-export function Tabs<T extends string>(props: GlassTabsProps<T>) {
-  return <GlassTabs highlightClassName="bg-(--lens)" {...props} />;
+export function Tabs<T extends string>({ className = '', ...props }: GlassTabsProps<T>) {
+  return <GlassTabs highlightClassName="bg-(--lens)" className={`ui-tabs ${className}`} {...props} />;
 }
 
 // ---------------------------------------------------------------------
-// 文字輸入框（tinted，打字不會觸發任何重畫）
+// 輸入框（tinted：打字不會觸發任何重畫）
 // ---------------------------------------------------------------------
 // 輸入框的陰影：元件庫預設的是為「有照片的背景」調的（又大又軟又重）。放在我們淡淡的底色上會變成一片髒灰，
 // 所以只把陰影縮小（其餘的光、邊緣、折射全部照原樣）。
 const FIELD_OPTICS = { shadow: 0.5, shadowSoftness: 1, shadowOffset: 0.6, shadowFlush: false };
 
 export function TextInput({ className = '', clearable = false, optics, ...rest }: GlassInputProps) {
+  // optics 物件的「身分」一變，玻璃層就重畫一次；受控輸入框每打一個字都會重新 render，
+  // 所以沒有額外設定時直接用同一個常數，有的話也只在設定本身改變時才重新合併。
+  const merged = useMemo(() => (optics ? { ...FIELD_OPTICS, ...optics } : FIELD_OPTICS), [optics]);
+  return <GlassInput material="tinted" clearable={clearable} optics={merged} className={`ui-field w-full bg-(--field-bg) text-(--ink) ${className}`} {...rest} />;
+}
+
+/**
+ * 多行輸入：同一種玻璃（tinted），外框是圓角方塊。
+ * 玻璃的內側光影（內陰影、上緣反光、焦散）是為 40–64px 高的膠囊調的：套在 100px 以上的方塊上，
+ * 整個上半部會被染成一片髒灰（實驗：A 現狀、B 不設 restHeight、C 收斂內側光影、E 全關＝一塊死白）。
+ * 採 C：restHeight 讓邊緣和單行輸入框一樣薄，再把內側光影收到 20–40%，保留一圈細亮邊與淡淡的漸層。
+ */
+const AREA_OPTICS = { ...FIELD_OPTICS, inner: 0.2, fresnel: 0.4, reflection: 0.3, caustic: 0 };
+
+export function TextArea({ className = '', onValueChange, rows = 4, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'> & { onValueChange?: (value: string) => void }) {
   return (
-    <GlassInput
-      material="tinted"
-      clearable={clearable}
-      optics={{ ...FIELD_OPTICS, ...optics }}
-      className={`ui-field w-full bg-(--field-bg) text-(--ink) ${className}`}
-      {...rest}
-    />
+    <div data-glass-host="" className={`ui-field ui-area w-full bg-(--field-bg) text-(--ink) ${className}`}>
+      <GlassLayer material="tinted" swell={false} optics={AREA_OPTICS} restHeight={40} />
+      <textarea className="ui-area-input" rows={rows} onChange={(e) => onValueChange?.(e.target.value)} {...rest} />
+    </div>
   );
 }
 
 /**
- * 純 CSS 的輸入框，不是玻璃表面：一頁有很多格的表格（例如課表的 10 節）用這個。
+ * 純 CSS 的輸入框，不是玻璃表面：一頁有很多格的表格（課表的 10 節）用這個，避免一頁幾十個玻璃輸入框。
  * 外觀與 TextInput 相同；API 一樣用 onValueChange(value)。一般表單請用 TextInput。
  */
 export function PlainInput({ className = '', onValueChange, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & { onValueChange?: (value: string) => void }) {
   return <input className={`ui-field ui-field-flat ${className}`} onChange={(e) => onValueChange?.(e.target.value)} {...rest} />;
+}
+
+/** 下拉選單：元件庫的 GlassSelect（展開的清單和按鈕是同一團玻璃）。label 只給螢幕報讀器，視覺上的標題請用 <Field>。 */
+export function Select({ label, options, value, onValueChange, placeholder, className = '' }: { label: string; options: { value: string; label: string }[]; value: string; onValueChange: (v: string) => void; placeholder?: string; className?: string }) {
+  return (
+    <GlassSelect
+      label={<span className="sr-only">{label}</span>}
+      options={options}
+      value={value}
+      placeholder={placeholder}
+      onValueChange={(v) => {
+        if (v !== null) onValueChange(v);
+      }}
+      className={`ui-select w-full! gap-0! ${className}`}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------
@@ -164,7 +158,7 @@ type ConfirmOptions = {
   /** 確認鍵的文字，要是動詞：「移到垃圾桶」 */
   confirm: string;
   cancel?: string;
-  /** 會讓人失去東西的操作用紅色 */
+  /** 會讓人失去東西的操作用紅字 */
   destructive?: boolean;
 };
 const ConfirmCtx = createContext<(o: ConfirmOptions) => Promise<boolean>>(async () => false);
@@ -184,19 +178,18 @@ function ConfirmHost({ children }: { children: ReactNode }) {
     <ConfirmCtx.Provider value={confirm}>
       {children}
       {/* alert：一定要回答的問題。點外面不會關閉，焦點一開始落在第一個按鈕（取消），避免手滑直接確認 */}
-      <AlertDialog controller={ask.controller}>
-        <AlertDialogBackdrop className="pane-dim" data-glass-skip="" />
-        <AlertDialogContent className="pane pane-alert" data-glass-skip="">
-          <AlertDialogTitle className="pane-title">{opts?.title}</AlertDialogTitle>
-          {opts?.description && <AlertDialogDescription className="pane-desc">{opts.description}</AlertDialogDescription>}
-          <div className="pane-actions">
-            <AlertDialogClose className="pane-btn">{opts?.cancel ?? '取消'}</AlertDialogClose>
-            <AlertDialogClose value="confirm" className={`pane-btn ${opts?.destructive ? 'pane-btn-danger' : 'pane-btn-solid'}`}>
+      <GlassDialog alert controller={ask.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>{opts?.title}</GlassDialogTitle>
+          {opts?.description && <GlassDialogDescription>{opts.description}</GlassDialogDescription>}
+          <GlassDialogFooter>
+            <GlassDialogClose>{opts?.cancel ?? '取消'}</GlassDialogClose>
+            <GlassDialogClose variant={opts?.destructive ? 'destructive' : 'solid'} value="confirm">
               {opts?.confirm}
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </ConfirmCtx.Provider>
   );
 }
@@ -214,8 +207,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
 }
 
 // ---------------------------------------------------------------------
-// Dialog / Drawer：霜化面板（焦點管理、Esc 關閉、點外面關閉、頁面鎖定都由元件庫的 headless 層處理）
+// Dialog：元件庫的 GlassDialog（焦點管理、Esc 關閉、點外面關閉、頁面鎖定、aria 都在裡面）
 // ---------------------------------------------------------------------
+// 對話框打開時，焦點會去「標了 autofocus 或 data-autofocus 的欄位，否則第一個能 Tab 到的東西」（元件庫 dialog-api.js 的 preferredFocus）。
+// React 的 autoFocus 不會在 DOM 上留下 autofocus 屬性，元件庫看不到它，焦點就落在標題列的關閉鈕：
+// 表單的第一個欄位請寫 data-autofocus=""（TextInput 會把它帶到 <input> 上）。
 export function Dialog({
   open,
   onClose,
@@ -231,27 +227,28 @@ export function Dialog({
   variant?: 'dialog' | 'drawer';
 }) {
   return (
-    <SdkDialog
+    <GlassDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      {/* data-glass-skip：玻璃引擎拍「頁面快照」時略過面板本身 */}
-      <DialogBackdrop className="pane-dim" data-glass-skip="" />
-      <DialogContent className={`pane pane-${variant}`} data-glass-skip="">
+      <GlassDialogContent className={variant === 'drawer' ? 'ui-dialog w-[min(36rem,calc(100%-1.5rem))]!' : 'ui-dialog w-[min(30rem,calc(100%-1.5rem))]!'}>
         <div className="dialog-head">
-          <DialogTitle className="dialog-title">{title}</DialogTitle>
-          <DialogClose aria-label="關閉" className="pane-x">
+          <GlassDialogTitle className="dialog-title">{title}</GlassDialogTitle>
+          <DialogClose render={<GlassButton material="tinted" size="sm" aria-label="關閉" className="ui-btn ui-btn-line ui-btn-icon ui-btn-icon-sm bg-(--btn-bg) text-(--ink-2)" />}>
             <IconX />
           </DialogClose>
         </div>
         <div className="dialog-scroll">{children}</div>
-      </DialogContent>
-    </SdkDialog>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }
 
+// ---------------------------------------------------------------------
+// 小零件
+// ---------------------------------------------------------------------
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   // 說明文字放在 <label> 外面，螢幕報讀器才不會把整段說明當成欄位名稱
   return (
@@ -265,6 +262,41 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   );
 }
 
+/** 沒有 <label> 包住輸入元件（例如 Tabs、Select）時的欄位：用 role="group" 把標題和控制項連起來。 */
+export function FieldGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="field" role="group" aria-label={label}>
+      <span className="field-label" aria-hidden>
+        {label}
+      </span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/**
+ * 開關：CSS 玻璃（一條軌道＋一顆會滑動、按住會拉長的圓鈕）。底下是真正的 <input type="checkbox">（鍵盤、螢幕報讀器、表單都照常運作），
+ * 輸入元素鋪滿整個 <label>，所以點文字也會切換。刻意不用元件庫的 Switch：它自己開一個 WebGL context，一個開關不值得。
+ */
+export function Switch({ checked, onChange, children, disabled }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode; disabled?: boolean }) {
+  return (
+    <label className="switch">
+      <input type="checkbox" className="switch-input" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch-track" aria-hidden>
+        <span className="switch-knob" />
+      </span>
+      <span className="switch-label">{children}</span>
+    </label>
+  );
+}
+
+type ChipTone = 'plain' | 'primary' | 'ok' | 'warn' | 'danger';
+/** 徽章：CSS 珠子（半透明、有一圈高光），不是玻璃表面。 */
+export function Chip({ tone = 'plain', className = '', children }: { tone?: ChipTone; className?: string; children: ReactNode }) {
+  return <span className={`chip chip-${tone} ${className}`}>{children}</span>;
+}
+
 export function Spinner({ label = '載入中' }: { label?: string }) {
   return <span className="spinner" role="status" aria-label={label} />;
 }
@@ -274,6 +306,19 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
     <div className="empty">
       <p className="empty-title">{title}</p>
       {children}
+    </div>
+  );
+}
+
+/** 每個管理頁最上面的標題列。 */
+export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div className="page-head-text">
+        <h1 className="page-title">{title}</h1>
+        {sub && <p className="page-sub">{sub}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
     </div>
   );
 }

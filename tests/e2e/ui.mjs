@@ -67,7 +67,7 @@ const add = async (cat, subject, title, presetLabel, opts = {}) => {
   await drawer.getByRole('radio', { name: cat, exact: true }).click();
   await drawer.getByPlaceholder('例如：數學').fill(subject);
   await drawer.getByPlaceholder('例如：習作 p.12～15').fill(title);
-  if (opts.details) await drawer.locator('textarea').fill(opts.details);
+  if (opts.details) await drawer.getByLabel('補充說明').fill(opts.details);
   if (presetLabel) await drawer.getByRole('radio', { name: presetLabel, exact: true }).click();
   if (opts.high) await drawer.getByLabel('標為重要').check();
   await drawer.getByRole('button', { name: '新增', exact: true }).click();
@@ -106,7 +106,9 @@ await step('dialogs behave: Tab stays inside, Esc closes, focus goes back to the
 
 await step('announcement publish with preview', async () => {
   await page.getByRole('link', { name: '公告' }).click();
-  await page.locator('textarea').fill('段考週請早點休息！\n考試範圍：https://example.com/range');
+  // 用欄位名稱找，不要用 locator('textarea')：事項管理頁的下拉選單（元件庫的 Select）各帶一個隱藏的 <textarea>（給表單用），
+  // 換頁還沒完成時會先比對到它們（strict mode 直接報錯）。
+  await page.getByLabel('公告內容').fill('段考週請早點休息！\n考試範圍：https://example.com/range');
   await page.getByText('預覽').waitFor();
   await page.getByRole('button', { name: '發布' }).click();
   await page.getByText('已發布').waitFor();
@@ -358,20 +360,75 @@ await step('lite mode (?glass=off): no WebGL, same layout, fully usable', async 
   await c.close();
 });
 
-await step('glass budget: every page stays within its surface budget', async () => {
-  // 每個玻璃表面都有成本：引擎一次「失效」（開關對話框、換深淺色、resize）會讓每一片各重畫約 25 幀，
-  // 所以成本 ≈ 可見表面數 × 25。列表、表格「每一列都有」的按鈕要用 <Button flat>、很多格的輸入用 <PlainInput>。
-  // 這一步擋的是「有人又把每列的按鈕改回玻璃」這種退步（細節見 docs/DESIGN.md「玻璃預算」）。
-  const budget = { '/': 10, '/manage': 10, '/manage/users': 6, '/manage/timetable': 8, '/manage/account': 10, '/manage/trash': 8, '/manage/activity': 8 };
-  const over = [];
-  for (const [path, max] of Object.entries(budget)) {
+// 整站都是液態玻璃（細節與成本模型見 docs/DESIGN.md）。這一步守兩件事，方向相反、缺一不可：
+//   1. 「貫徹」：每一頁都有桌布（Stage）與玻璃面板（Surface）；每顆按鈕（.ui-btn）、每個輸入框（.ui-field）都是真的玻璃元件，
+//      不是 CSS 做的假貨——使用者最在意的就是「幾乎所有地方都不是 liquid glass」這種退步。面板不疊面板（疊了每片都要多拍一次背景）。
+//   2. 「不卡」：每一片可見的玻璃都有成本（滑鼠一動、對話框一開，每片都要被檢查一次）。每頁有上限，擋「每個表格格子都加玻璃」。
+//      上限是這份測試資料（只有兩三個帳號、幾筆事項）實際數字的 2～3 倍：真的需要更多，先確認成本再調；
+//      一頁突然多出幾十個玻璃元素，幾乎一定是「每個表格格子都加了玻璃」。
+const GLASS_PAGES = [
+  // [路徑, 至少幾塊 Surface（含側欄）, 最多幾個玻璃元素（含按鈕、輸入框）]
+  ['/', 4, 30],
+  ['/manage', 3, 20],
+  ['/manage/announcement', 2, 16],
+  ['/manage/timetable', 2, 20],
+  ['/manage/users', 2, 24],
+  ['/manage/activity', 2, 24],
+  ['/manage/trash', 2, 16],
+  ['/manage/data', 2, 16],
+  ['/manage/app', 2, 16],
+  ['/manage/security', 2, 24],
+  ['/manage/account', 2, 20],
+];
+async function glassReport(p, path) {
+  await p.goto(BASE + path);
+  await p.waitForLoadState('networkidle');
+  await p.waitForTimeout(800);
+  return p.evaluate(() => {
+    const shown = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const hosts = [...document.querySelectorAll('[data-glass-host]')].filter(shown);
+    const label = (el) => ((el.textContent || el.getAttribute('aria-label') || el.className) + '').trim().slice(0, 24);
+    return {
+      stage: !!document.querySelector('[data-glass-stage]'),
+      hosts: hosts.length,
+      surfaces: hosts.filter((h) => h.hasAttribute('data-surface')).length,
+      stacked: document.querySelectorAll('[data-surface] [data-surface]').length,
+      // 假玻璃：看得見的按鈕／輸入框，自己不是玻璃表面（PlainInput 是刻意的純 CSS 輸入框：課表一頁 50 格）
+      fakes: [...document.querySelectorAll('button.ui-btn, a.ui-btn, .ui-field:not(.ui-field-flat)')].filter((el) => shown(el) && !el.hasAttribute('data-glass-host')).map(label),
+    };
+  });
+}
+await step('liquid glass is everywhere: real glass on every page, every button and field, and a bounded cost', async () => {
+  const problems2 = [];
+  const table = [];
+  for (const [path, minSurfaces, maxHosts] of GLASS_PAGES) {
+    const r = await glassReport(page, path);
+    table.push(`${path}: ${r.hosts} glass (${r.surfaces} surfaces)`);
+    if (!r.stage) problems2.push(`${path}: no <Stage> backdrop`);
+    if (r.surfaces < minSurfaces) problems2.push(`${path}: only ${r.surfaces} glass surfaces (< ${minSurfaces}) — a screen fell back to flat CSS`);
+    if (r.hosts > maxHosts) problems2.push(`${path}: ${r.hosts} glass hosts > ${maxHosts} — too many, check the cost model first`);
+    if (r.stacked) problems2.push(`${path}: ${r.stacked} Surface(s) nested inside a Surface`);
+    if (r.fakes.length) problems2.push(`${path}: not real glass → ${r.fakes.join(', ')}`);
+  }
+  console.log('glass per page:\n  ' + table.join('\n  '));
+  if (problems2.length) throw new Error(problems2.join('\n    '));
+});
+
+await step('idle costs nothing: no animation frames are requested while the page just sits there', async () => {
+  // 引擎是「有事才畫」：待機時不該有任何 requestAnimationFrame（否則手機一直在耗電、發熱）。
+  // 只在桌布最複雜的幾頁量；容許 3 次（頁面剛安定時的收尾）。
+  for (const path of ['/', '/manage', '/manage/users']) {
     await page.goto(BASE + path);
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(600);
-    const n = await page.evaluate(() => document.querySelectorAll('[data-glass-host]').length);
-    if (n > max) over.push(`${path}: ${n} surfaces > budget ${max}`);
+    await page.waitForTimeout(2500);
+    const frames = await page.evaluate(() => new Promise((resolve) => {
+      let n = 0;
+      const raf = window.requestAnimationFrame;
+      window.requestAnimationFrame = (cb) => { n++; return raf.call(window, cb); };
+      setTimeout(() => { window.requestAnimationFrame = raf; resolve(n); }, 1500);
+    }));
+    if (frames > 3) throw new Error(`${path}: ${frames} animation frames requested in 1.5 s of idle (an animation or loop is running)`);
   }
-  if (over.length) throw new Error('too many glass surfaces → ' + over.join('; '));
 });
 
 await step('logout', async () => {
@@ -381,6 +438,13 @@ await step('logout', async () => {
   if (!page.url().includes('/login')) throw new Error('not redirected to login: ' + page.url());
 });
 
+await step('the sign-in page is real glass too', async () => {
+  const r = await glassReport(page, '/login');
+  if (!r.stage || r.surfaces < 1 || r.fakes.length || r.stacked) throw new Error(JSON.stringify(r));
+});
+
 await browser.close();
 console.log(results.join('\n'));
 console.log(problems.length ? 'PROBLEMS:\n' + problems.join('\n') : 'no console errors / CSP violations');
+// 有任何一步失敗、或出現 console 錯誤／CSP 違規，就用非 0 的結束碼告訴呼叫的人（之前只印出 FAIL，腳本與 CI 看不出來）
+if (results.some((r) => r.startsWith('FAIL')) || problems.length) process.exitCode = 1;

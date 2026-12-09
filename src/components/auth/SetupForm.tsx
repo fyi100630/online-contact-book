@@ -48,7 +48,7 @@ export function SetupForm() {
       <Field label="再輸入一次密碼">
         <TextInput type="password" autoComplete="new-password" value={form.password2} onValueChange={set('password2')} />
       </Field>
-      <Button variant="primary" block type="submit" disabled={busy}>{busy ? '建立中…' : '建立並登入'}</Button>
+      <Button variant="primary" size="lg" block type="submit" disabled={busy}>{busy ? '建立中…' : '建立並登入'}</Button>
     </form>
   );
 }

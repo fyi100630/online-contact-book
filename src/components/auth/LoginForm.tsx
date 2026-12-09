@@ -43,7 +43,7 @@ export function LoginForm({ next, demo }: { next: string | null; demo?: DemoHint
           <p className="demo-hint-sub">點一下就會帶入帳號與密碼，再按「登入」：</p>
           <div className="demo-hint-row">
             {demo.accounts.map((a) => (
-              <Button key={a.username} flat size="sm" type="button" disabled={busy}
+              <Button key={a.username} size="sm" type="button" disabled={busy}
                 onClick={() => { setUsername(a.username); setPassword(demo.password); setError(''); }}>
                 {a.label}
                 <span className="demo-hint-note">{a.note}</span>
@@ -62,7 +62,7 @@ export function LoginForm({ next, demo }: { next: string | null; demo?: DemoHint
           <TextInput name="password" type="password" autoComplete="current-password"
             value={password} onValueChange={setPassword} maxLength={256} />
         </Field>
-        <Button variant="primary" block type="submit" disabled={busy}>{busy ? '登入中…' : '登入'}</Button>
+        <Button variant="primary" size="lg" block type="submit" disabled={busy}>{busy ? '登入中…' : '登入'}</Button>
       </form>
     </>
   );

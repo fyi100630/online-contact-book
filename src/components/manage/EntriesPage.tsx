@@ -5,9 +5,13 @@ import { api, ApiError, errorText } from '@/lib/client/api';
 import { addDays, deadline, formatShort, WEEKDAYS, weekday, type DateStr } from '@/lib/shared/dates';
 import { CATEGORIES, CATEGORY_META, type Category, type ManagedEntry } from '@/lib/shared/types';
 import { IconPlus, IconSearch, IconTrash } from '../icons';
-import { Button, Dialog, Empty, Field, Spinner, Tabs, TextInput, timeAgo, useConfirm, useToast } from '../ui';
+import { Button, Chip, Dialog, Empty, Field, FieldGroup, PageHead, Select, Spinner, Surface, Switch, Tabs, TextArea, TextInput, timeAgo, useConfirm, useToast } from '../ui';
 
 type Range = 'recent' | 'past' | 'all';
+/** 一張玻璃面板最多放幾列、一次顯示幾列：面板不要太高（引擎的成本跟面積成正比），列表太長就「顯示更多」 */
+const ROWS_PER_PANEL = 8;
+const PAGE_SIZE = 40;
+const ALL = 'all';
 const RANGE_LABEL: Record<Range, string> = { recent: '近期（前後一個月）', past: '過去三個月', all: '全部' };
 
 function rangeDates(range: Range, today: DateStr): { from: DateStr; to: DateStr } {
@@ -34,6 +38,7 @@ export function EntriesPage({ today }: { today: DateStr }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<ManagedEntry | 'new' | null>(null);
+  const [shown, setShown] = useState(PAGE_SIZE);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(q), 300);
@@ -48,6 +53,7 @@ export function EntriesPage({ today }: { today: DateStr }) {
     try {
       const data = await api<{ entries: ManagedEntry[] }>(`/api/entries?${params}`);
       setEntries(data.entries);
+      setShown(PAGE_SIZE);
     } catch (e) {
       toast(errorText(e), 'error');
       setEntries([]);
@@ -58,65 +64,81 @@ export function EntriesPage({ today }: { today: DateStr }) {
     load();
   }, [load]);
 
+  // 把列拆成幾張面板（每張最多 ROWS_PER_PANEL 列）；只渲染前 `shown` 筆
+  const visible = entries?.slice(0, shown) ?? [];
+  const panels: ManagedEntry[][] = [];
+  for (let i = 0; i < visible.length; i += ROWS_PER_PANEL) panels.push(visible.slice(i, i + ROWS_PER_PANEL));
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">事項</h1>
-          <p className="page-sub">新增、修改聯絡簿上的作業、考試、繳交與提醒</p>
-        </div>
-        <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing('new')}>新增事項</Button>
-      </div>
+      <PageHead
+        title="事項"
+        sub="新增、修改聯絡簿上的作業、考試、繳交與提醒"
+        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setEditing('new')}>新增事項</Button>}
+      />
 
-      <div className="toolbar">
-        <div className="search">
-          <TextInput aria-label="搜尋" placeholder="搜尋內容、科目…" start={<IconSearch />} value={q} onValueChange={setQ} />
+      <Surface kind="tile" className="toolbar">
+        <div className="toolbar-grow">
+          <TextInput size="lg" aria-label="搜尋" placeholder="搜尋內容、科目…" start={<IconSearch />} value={q} onValueChange={setQ} />
         </div>
-        <select className="select" value={category} onChange={(e) => setCategory(e.target.value as Category | '')} aria-label="類別">
-          <option value="">所有類別</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_META[c].label}</option>)}
-        </select>
-        <select className="select" value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="時間範圍">
-          {(Object.keys(RANGE_LABEL) as Range[]).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
-        </select>
-      </div>
+        <div className="toolbar-select">
+          <Select
+            label="類別"
+            value={category || ALL}
+            onValueChange={(v) => setCategory(v === ALL ? '' : (v as Category))}
+            options={[{ value: ALL, label: '所有類別' }, ...CATEGORIES.map((c) => ({ value: c, label: CATEGORY_META[c].label }))]}
+          />
+        </div>
+        <div className="toolbar-select">
+          <Select label="時間範圍" value={range} onValueChange={(v) => setRange(v as Range)} options={(Object.keys(RANGE_LABEL) as Range[]).map((r) => ({ value: r, label: RANGE_LABEL[r] }))} />
+        </div>
+      </Surface>
 
-      <div className="card">
-        {entries === null ? (
-          <div className="empty"><Spinner /></div>
-        ) : entries.length === 0 ? (
+      {entries === null ? (
+        <Surface className="empty"><Spinner /></Surface>
+      ) : entries.length === 0 ? (
+        <Surface>
           <Empty title="沒有符合的事項">
             <Button size="sm" icon={<IconPlus />} onClick={() => setEditing('new')}>新增第一筆</Button>
           </Empty>
-        ) : (
-          <div className="list">
-            {entries.map((e) => {
-              const dl = deadline(e.dueDate, today, e.category);
-              return (
-                <button key={e.id} className={`list-row cat-${e.category}`} onClick={() => setEditing(e)}>
-                  <span className="list-date">
-                    {formatShort(e.entryDate)}（{WEEKDAYS[weekday(e.entryDate)]}）
-                    <small>{e.entryDate === today ? '今天登記' : e.entryDate.slice(0, 4)}</small>
-                  </span>
-                  <span className="list-main">
-                    <span className="list-title">
-                      {e.subject && `［${e.subject}］`}
-                      {e.title}
+        </Surface>
+      ) : (
+        <>
+          {panels.map((rows, i) => (
+            <Surface key={rows[0]!.id} as="section" className="list" aria-label={`第 ${i + 1} 組事項`}>
+              {rows.map((e) => {
+                const dl = deadline(e.dueDate, today, e.category);
+                return (
+                  <button key={e.id} className={`list-row cat-${e.category}`} onClick={() => setEditing(e)}>
+                    <span className="list-date">
+                      {formatShort(e.entryDate)}（{WEEKDAYS[weekday(e.entryDate)]}）
+                      <small>{e.entryDate === today ? '今天登記' : e.entryDate.slice(0, 4)}</small>
                     </span>
-                    <span className="list-meta">
-                      <span className="badge badge-cat">{CATEGORY_META[e.category].short}</span>
-                      {e.priority === 'high' && <span className="badge badge-danger">重要</span>}
-                      {dl && <span className={`due due-${dl.tone}`}>{dl.label}</span>}
-                      <span title={`${timeAgo(e.updatedAt)}修改`}>{e.updatedByName ?? '系統'}</span>
+                    <span className="list-main">
+                      <span className="list-title">
+                        {e.subject && `［${e.subject}］`}
+                        {e.title}
+                      </span>
+                      <span className="list-meta">
+                        <Chip>{CATEGORY_META[e.category].short}</Chip>
+                        {e.priority === 'high' && <Chip tone="danger">重要</Chip>}
+                        {dl && <span className={`due due-${dl.tone}`}>{dl.label}</span>}
+                        <span title={`${timeAgo(e.updatedAt)}修改`}>{e.updatedByName ?? '系統'}</span>
+                      </span>
                     </span>
-                  </span>
-                  <span className="list-side muted">編輯</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                    <span className="list-side muted">編輯</span>
+                  </button>
+                );
+              })}
+            </Surface>
+          ))}
+          {entries.length > shown && (
+            <div className="list-more">
+              <Button onClick={() => setShown((n) => n + PAGE_SIZE)}>顯示更多（還有 {entries.length - shown} 筆）</Button>
+            </div>
+          )}
+        </>
+      )}
 
       <Dialog variant="drawer" open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? '新增事項' : '編輯事項'}>
         {editing !== null && (
@@ -225,8 +247,7 @@ function EntryForm({
     <form className="dialog-form" onSubmit={submit} noValidate>
       <div className="dialog-fields form-stack">
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
-        <div className="field">
-          <span className="field-label">類別</span>
+        <FieldGroup label="類別">
           <div>
             <Tabs
               aria-label="類別"
@@ -235,7 +256,7 @@ function EntryForm({
               options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_META[c].short }))}
             />
           </div>
-        </div>
+        </FieldGroup>
         <div className="form-grid">
           <Field label="登記日期">
             <TextInput type="date" required value={f.entryDate} onValueChange={(v) => set('entryDate', v)} />
@@ -245,10 +266,10 @@ function EntryForm({
           </Field>
         </div>
         <Field label="內容">
-          <TextInput maxLength={200} required placeholder="例如：習作 p.12～15" value={f.title} onValueChange={(v) => set('title', v)} autoFocus={!entry} />
+          <TextInput maxLength={200} required placeholder="例如：習作 p.12～15" value={f.title} onValueChange={(v) => set('title', v)} data-autofocus={entry ? undefined : ''} />
         </Field>
         <Field label="補充說明" hint="範圍、注意事項等（選填）">
-          <textarea className="textarea" maxLength={2000} rows={3} value={f.details} onChange={(e) => set('details', e.target.value)} />
+          <TextArea maxLength={2000} rows={3} value={f.details} onValueChange={(v) => set('details', v)} />
         </Field>
         <Field label="截止日" hint="有截止日：每天都會顯示，直到截止日前一天。沒有：只在登記日當天顯示。">
           <TextInput type="date" min={f.entryDate} value={f.dueDate} onValueChange={(v) => set('dueDate', v)} />
@@ -261,10 +282,7 @@ function EntryForm({
             options={presets.map(({ value, label }) => ({ value, label }))}
           />
         </div>
-        <label className="checkbox">
-          <input type="checkbox" checked={f.priority === 'high'} onChange={(e) => set('priority', e.target.checked ? 'high' : 'normal')} />
-          標為重要（排在最前面）
-        </label>
+        <Switch checked={f.priority === 'high'} onChange={(on) => set('priority', on ? 'high' : 'normal')}>標為重要（排在最前面）</Switch>
         {entry && (
           <p className="field-hint">
             由 {entry.createdByName ?? '—'} 建立；最後由 {entry.updatedByName ?? '—'} 在 {timeAgo(entry.updatedAt)} 修改

@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errorText } from '@/lib/client/api';
 import { deviceLabel } from '@/lib/shared/device';
 import { LOGIN_LIMITS, type LockState, type LoginActivity } from '@/lib/shared/types';
-import { Button, Empty, Spinner, formatDateTime, timeAgo, useToast } from '../ui';
+import { Button, Chip, Empty, PageHead, Spinner, Surface, formatDateTime, timeAgo, useToast } from '../ui';
 
 const L = LOGIN_LIMITS;
 
 function LockBadge({ lock }: { lock: LockState }) {
-  if (lock === 'day') return <span className="badge badge-warn">鎖定 24 小時</span>;
-  if (lock === 'short') return <span className="badge badge-warn">鎖定 15 分鐘</span>;
+  if (lock === 'day') return <Chip tone="warn">鎖定 24 小時</Chip>;
+  if (lock === 'short') return <Chip tone="warn">鎖定 15 分鐘</Chip>;
   return <span className="muted">—</span>;
 }
 
@@ -62,42 +62,41 @@ export function LoginActivityPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">登入紀錄</h1>
-          <p className="page-sub">最近 7 天誰成功登入、從哪裡登入，以及登入失敗的帳號與來源。登入成功只會清掉「本人從同一個網路」打錯的紀錄。</p>
-        </div>
-        <Button size="sm" onClick={load}>重新整理</Button>
-      </div>
+      <PageHead
+        title="登入紀錄"
+        sub="最近 7 天誰成功登入、從哪裡登入，以及登入失敗的帳號與來源。登入成功只會清掉「本人從同一個網路」打錯的紀錄。"
+        actions={<Button size="sm" onClick={load}>重新整理</Button>}
+      />
 
       {!data ? (
-        <div className="card">{failed ? <Empty title="讀取失敗" /> : <div className="empty"><Spinner /></div>}</div>
+        <Surface>{failed ? <Empty title="讀取失敗" /> : <div className="empty"><Spinner /></div>}</Surface>
       ) : (
         <>
-          <div className="stat-grid">
-            <div className="card stat">
+          <div className="stat-grid cols-4">
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{data.fails24h}</div>
               <div className="stat-label">24 小時內登入失敗</div>
-            </div>
-            <div className="card stat">
+            </Surface>
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{data.accounts24h}</div>
               <div className="stat-label">被試過的帳號</div>
-            </div>
-            <div className="card stat">
+            </Surface>
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{data.ips24h}</div>
               <div className="stat-label">來源 IP</div>
-            </div>
-            <div className="card stat">
+            </Surface>
+            <Surface kind="tile" className="stat">
               <div className="stat-num">{data.lockedAccounts + data.blockedIps}</div>
               <div className="stat-label">目前鎖定中（帳號 {data.lockedAccounts}、IP {data.blockedIps}）</div>
-            </div>
+            </Surface>
           </div>
 
-          <div className="notice gap-top">
+          <Surface as="section" className="notice">
+           <div className="notice-body">
             <div className="notice-row">
               <p className="notice-title">
                 Discord 通知{' '}
-                {data.notifyConfigured ? <span className="badge badge-primary">已設定</span> : <span className="badge">還沒設定</span>}
+                {data.notifyConfigured ? <Chip tone="primary">已設定</Chip> : <Chip>還沒設定</Chip>}
               </p>
               {data.notifyConfigured && (
                 <Button size="sm" disabled={testing} onClick={sendTest}>
@@ -112,10 +111,11 @@ export function LoginActivityPage() {
 再到 Vercel 專案 → Settings → Environment Variables，新增 DISCORD_WEBHOOK_URL（值貼上網址，只勾 Production），存檔後 Redeploy。
 這個網址等於頻道的發言權，不要貼給任何人。`}
             </p>
-          </div>
+           </div>
+          </Surface>
 
-          <h2 className="section-title gap-top">最近成功登入</h2>
-          <div className="card table-wrap">
+          <h2 className="section-title section-gap">最近成功登入</h2>
+          <Surface className="table-wrap">
             {data.logins.length === 0 ? (
               <Empty title="最近 7 天沒有人登入" />
             ) : (
@@ -138,16 +138,16 @@ export function LoginActivityPage() {
                         )}
                       </td>
                       <td className="muted" data-label="裝置" title={g.userAgent ?? undefined}>{deviceLabel(g.userAgent)}</td>
-                      <td>{g.suspicious && <span className="badge badge-warn">這個 IP 也試過很多帳號</span>}</td>
+                      <td>{g.suspicious && <Chip tone="warn">這個 IP 也試過很多帳號</Chip>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
-          </div>
+          </Surface>
 
-          <h2 className="section-title gap-top">登入失敗：帳號</h2>
-          <div className="card table-wrap">
+          <h2 className="section-title section-gap">登入失敗：帳號</h2>
+          <Surface className="table-wrap">
             {data.accounts.length === 0 ? (
               <Empty title="最近 7 天沒有登入失敗" />
             ) : (
@@ -169,7 +169,7 @@ export function LoginActivityPage() {
                       <td><LockBadge lock={a.lock} /></td>
                       <td>
                         {a.lock && (
-                          <Button flat size="sm" disabled={busy !== null} onClick={() => unlock({ username: a.username }, a.username)}>
+                          <Button size="sm" disabled={busy !== null} onClick={() => unlock({ username: a.username }, a.username)}>
                             解鎖
                           </Button>
                         )}
@@ -179,10 +179,10 @@ export function LoginActivityPage() {
                 </tbody>
               </table>
             )}
-          </div>
+          </Surface>
 
-          <h2 className="section-title gap-top">登入失敗：來源 IP</h2>
-          <div className="card table-wrap">
+          <h2 className="section-title section-gap">登入失敗：來源 IP</h2>
+          <Surface className="table-wrap">
             {data.ips.length === 0 ? (
               <Empty title="最近 7 天沒有登入失敗" />
             ) : (
@@ -203,7 +203,7 @@ export function LoginActivityPage() {
                       <td><LockBadge lock={r.lock} /></td>
                       <td>
                         {r.lock && (
-                          <Button flat size="sm" disabled={busy !== null} onClick={() => unlock({ ip: r.ip }, r.ip)}>
+                          <Button size="sm" disabled={busy !== null} onClick={() => unlock({ ip: r.ip }, r.ip)}>
                             解鎖
                           </Button>
                         )}
@@ -213,9 +213,10 @@ export function LoginActivityPage() {
                 </tbody>
               </table>
             )}
-          </div>
+          </Surface>
 
-          <div className="notice gap-top">
+          <Surface as="section" className="notice">
+           <div className="notice-body">
             <p className="notice-title">規則</p>
             <p className="notice-text">
               {`同一個帳號：15 分鐘內錯 ${L.accountShort} 次暫停 15 分鐘；24 小時內錯 ${L.accountDay} 次暫停 24 小時。
@@ -223,7 +224,8 @@ export function LoginActivityPage() {
 學校、宿舍或同一家電信的人可能共用同一個 IP，被誤鎖時可以按「解鎖」。
 點 IP 可以查它屬於哪家公司。要永久封鎖某個 IP（例如國外的雲端主機），到 Vercel 專案的 Firewall 加一條規則。`}
             </p>
-          </div>
+           </div>
+          </Surface>
         </>
       )}
     </>

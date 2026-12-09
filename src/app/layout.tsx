@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
+import { DemoBanner } from '@/components/demo/DemoBanner';
 import { UiProvider } from '@/components/ui';
+import { isDemoMode } from '@/lib/demo/mode';
 import '@fontsource-variable/noto-sans-tc';
 import './globals.css';
 
@@ -28,6 +30,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="zh-Hant-TW">
       <body>
         <UiProvider>{children}</UiProvider>
+        {isDemoMode() && <DemoBanner />}
       </body>
     </html>
   );

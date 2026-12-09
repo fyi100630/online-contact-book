@@ -11,7 +11,10 @@ function safeNext(next: string | null): string {
   return '/manage';
 }
 
-export function LoginForm({ next }: { next: string | null }) {
+/** 示範模式：登入頁多一組「點一下帶入」的示範帳號（資料都是假的，帳號密碼本來就公開） */
+type DemoHint = { password: string; accounts: readonly { username: string; label: string; note: string }[] };
+
+export function LoginForm({ next, demo }: { next: string | null; demo?: DemoHint }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -33,17 +36,34 @@ export function LoginForm({ next }: { next: string | null }) {
   };
 
   return (
-    <form className="form-stack" onSubmit={submit} noValidate>
-      {error && <div className="alert alert-danger" role="alert"><IconAlert /> {error}</div>}
-      <Field label="帳號">
-        <TextInput name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-          value={username} onValueChange={setUsername} autoFocus maxLength={64} />
-      </Field>
-      <Field label="密碼">
-        <TextInput name="password" type="password" autoComplete="current-password"
-          value={password} onValueChange={setPassword} maxLength={256} />
-      </Field>
-      <Button variant="primary" block type="submit" disabled={busy}>{busy ? '登入中…' : '登入'}</Button>
-    </form>
+    <>
+      {demo && (
+        <div className="demo-hint" role="group" aria-label="示範帳號">
+          <p className="demo-hint-title">這是示範站，資料都是假的</p>
+          <p className="demo-hint-sub">點一下就會帶入帳號與密碼，再按「登入」：</p>
+          <div className="demo-hint-row">
+            {demo.accounts.map((a) => (
+              <Button key={a.username} flat size="sm" type="button" disabled={busy}
+                onClick={() => { setUsername(a.username); setPassword(demo.password); setError(''); }}>
+                {a.label}
+                <span className="demo-hint-note">{a.note}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <form className="form-stack" onSubmit={submit} noValidate>
+        {error && <div className="alert alert-danger" role="alert"><IconAlert /> {error}</div>}
+        <Field label="帳號">
+          <TextInput name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+            value={username} onValueChange={setUsername} autoFocus maxLength={64} />
+        </Field>
+        <Field label="密碼">
+          <TextInput name="password" type="password" autoComplete="current-password"
+            value={password} onValueChange={setPassword} maxLength={256} />
+        </Field>
+        <Button variant="primary" block type="submit" disabled={busy}>{busy ? '登入中…' : '登入'}</Button>
+      </form>
+    </>
   );
 }

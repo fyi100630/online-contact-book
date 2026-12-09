@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { db } from './db';
+import { demoRestoreSession, demoSessionToken } from '@/lib/demo/session';
+import { isDemoMode } from '@/lib/demo/mode';
 import type { SessionUser } from '@/lib/shared/types';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -18,8 +20,9 @@ function hashToken(token: string): Buffer {
 }
 
 export async function createSession(userId: string, ip: string, userAgent: string): Promise<void> {
-  const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + ABSOLUTE_TTL_MS);
+  // 示範模式才會是可驗證的 token（demoSessionToken 在其他情況回傳 null）；正式環境永遠是 32 位元組隨機值
+  const token = demoSessionToken(userId, expiresAt) ?? randomBytes(32).toString('base64url');
   await db()`
     insert into app.sessions (token_hash, user_id, expires_at, ip, user_agent)
     values (${hashToken(token)}, ${userId}, ${expiresAt}, ${ip}, ${userAgent.slice(0, 300)})`;
@@ -60,6 +63,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const tokenHash = hashToken(token);
+  if (isDemoMode()) await demoRestoreSession(token, tokenHash); // 示範模式以外不會執行
   const idleCutoff = new Date(Date.now() - IDLE_TTL_MS);
   const rows = await db()`
     select u.id, u.username, u.display_name, u.role, u.must_change_password, s.last_seen_at

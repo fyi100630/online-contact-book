@@ -1,5 +1,7 @@
 import 'server-only';
 import postgres from 'postgres';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoSql } from '@/lib/demo/runtime';
 
 type Sql = ReturnType<typeof postgres>;
 export type Tx = postgres.TransactionSql;
@@ -11,7 +13,12 @@ const globalForDb = globalThis as unknown as { __cbSql?: Sql };
 export function db(): Sql {
   if (globalForDb.__cbSql) return globalForDb.__cbSql;
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL is not set');
+  if (!url) {
+    // 預覽部署沒有設定資料庫時，改用行程內的示範資料庫（docs/DEMO.md）。
+    // isDemoMode() 在有 DATABASE_URL、或 Vercel Production 時一律是 false，所以正式環境走不到這裡。
+    if (isDemoMode()) return (globalForDb.__cbSql = demoSql());
+    throw new Error('DATABASE_URL is not set');
+  }
   const sql = postgres(url, {
     // Supabase 的 transaction pooler（port 6543）不支援 prepared statements
     prepare: false,
